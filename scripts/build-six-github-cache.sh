@@ -2,19 +2,34 @@
 # Public dependency-only seed for github-mcp. No checkout of private repositories.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TEMP_BASE="${RUNNER_TEMP:-$ROOT/.build}"
+TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/github-cache-XXXXXXXX")"
+trap 'rm -rf "$TEMP_BASE"' EXIT
 REPOSITORY="$TEMP_BASE/maven-repository"
 WORKSPACE="$TEMP_BASE/seed-github-mcp"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$WORKSPACE/src/main/java/dev/offline/cache" "$WORKSPACE/src/test/java/dev/offline/cache" "$DIST"
 java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || { echo 'JDK 25 required' >&2; exit 2; }
-mvn -version | grep -Fq 'Apache Maven 3.9.16' || { echo 'Maven 3.9.16 required' >&2; exit 2; }
+MAVEN_VERSION=3.10.2
+MAVEN_ARCHIVE="$TEMP_BASE/apache-maven-$MAVEN_VERSION-bin.tar.gz"
+MAVEN_SHA256=8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249
+# The existing public runner starts with Maven 3.9.16. Verify the canonical
+# distribution before running any dependency resolution under Maven 3.10.2.
+if [[ "$(mvn -version)" != *"Apache Maven $MAVEN_VERSION"* ]]; then
+  curl -fsSL --retry 3 --connect-timeout 15 --max-time 180 \
+    "https://dlcdn.apache.org/maven/maven-3/$MAVEN_VERSION/binaries/apache-maven-$MAVEN_VERSION-bin.tar.gz" \
+    -o "$MAVEN_ARCHIVE"
+  printf '%s  %s\n' "$MAVEN_SHA256" "$MAVEN_ARCHIVE" | sha256sum -c -
+  tar -xzf "$MAVEN_ARCHIVE" -C "$TEMP_BASE"
+  export PATH="$TEMP_BASE/apache-maven-$MAVEN_VERSION/bin:$PATH"
+fi
+[[ "$(mvn -version)" == *"Apache Maven $MAVEN_VERSION"* ]] || { echo 'Maven 3.10.2 required' >&2; exit 2; }
 cp "$ROOT/pom-six-github.xml" "$WORKSPACE/pom.xml"
 cat > "$WORKSPACE/src/main/java/dev/offline/cache/Seed.java" <<'JAVA'
 package dev.offline.cache;
 public final class Seed {
   private Seed() { }
   public static int twice(int value) { return value * 2; }
+  public static void main(String[] args) { System.out.println(twice(2)); }
 }
 JAVA
 cat > "$WORKSPACE/src/test/java/dev/offline/cache/OfflineCacheTest.java" <<'JAVA'
@@ -39,6 +54,21 @@ class McpSweepApiTest {
   }
 }
 JAVA
+cat > "$WORKSPACE/src/test/java/dev/offline/cache/CommonsDependencyTest.java" <<'JAVA'
+package dev.offline.cache;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.codec.binary.Hex;
+import org.apache.commons.lang3.StringUtils;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class CommonsDependencyTest {
+  @Test void exercisesPinnedLibraries() {
+    assertEquals("sample", new ZipArchiveEntry("sample").getName());
+    assertEquals("2a", Hex.encodeHexString(new byte[] {42}));
+    assertEquals("sample", StringUtils.trim(" sample "));
+  }
+}
+JAVA
 cat > "$WORKSPACE/src/test/java/dev/offline/cache/OfflineCacheIT.java" <<'JAVA'
 package dev.offline.cache;
 import org.junit.jupiter.api.Test;
@@ -53,7 +83,7 @@ PROFILES="-Pci-coverage,offline-quality"
 echo "Resolving github-mcp public dependencies and plugins..."
 mvn_seed -U $PROFILES dependency:go-offline
 mvn_seed $PROFILES dependency:resolve-plugins
-mvn_seed $PROFILES clean verify
+mvn_seed $PROFILES clean install
 mvn_seed $PROFILES checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 echo "Verifying github-mcp with Maven -o and the SAME repository..."
 mvn_seed -o $PROFILES clean verify
@@ -67,6 +97,17 @@ test -s "$REPOSITORY/org/springframework/ai/mcp-spring-webmvc/2.0.1/mcp-spring-w
 test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-security/4.1.1/spring-boot-starter-security-4.1.1.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-security/4.1.1/spring-boot-starter-security-4.1.1.jar" >&2; exit 3; }
 test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.1.1/spring-boot-starter-oauth2-resource-server-4.1.1.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.1.1/spring-boot-starter-oauth2-resource-server-4.1.1.jar" >&2; exit 3; }
 test -s "$REPOSITORY/org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1.jar" || { echo "Missing org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1.jar" >&2; exit 3; }
+for gav in \
+  org/apache/commons/commons-compress/1.27.1/commons-compress-1.27.1 \
+  commons-codec/commons-codec/1.17.1/commons-codec-1.17.1 \
+  org/apache/commons/commons-lang3/3.16.0/commons-lang3-3.16.0; do
+  test -s "$REPOSITORY/$gav.jar" && test -s "$REPOSITORY/$gav.pom" || {
+    echo "Missing exact public GAV: $gav" >&2; exit 3;
+  }
+done
+# The seed is not a dependency of the real project.
+rm -rf "$REPOSITORY/dev/offline/cache"
+test ! -e "$REPOSITORY/ai/sixme" || { echo 'Unexpected private artifacts' >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
 BUNDLE="$DIST/six-github-maven-repository-offline.tar.gz"
 tar -czf "$BUNDLE" -C "$TEMP_BASE" maven-repository
@@ -75,7 +116,14 @@ cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_dependency_coordinates_only
 project=github-mcp
 java_major=25
-maven_version=3.9.16
+maven_version=3.10.2
+spring_boot_version=4.1.1
+spring_ai_version=2.0.1
+junit_jupiter_version=6.1.2
+commons_compress_version=1.27.1
+commons_codec_version=1.17.1
+commons_lang3_version=3.16.0
+maven_surefire_version=3.6.0
 mcp_sdk_version=2.1.0
 offline_seed_verification=PASS
 private_project_compilation=NOT_TESTED
@@ -87,17 +135,23 @@ EOF
 # Extract the ACTUAL outgoing archive and re-run all synthetic project gates
 # against the exclusively extracted repository. A missing transitive/plugin
 # dependency must fail the build before artifact publication.
-VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/maven-offline-verify-XXXXXXXX")"
-trap 'rm -rf "$VERIFY_DIR"' EXIT
+VERIFY_DIR="$TEMP_BASE/verify"
+mkdir "$VERIFY_DIR"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 test -d "$VERIFY_DIR/maven-repository"
 find "$VERIFY_DIR/maven-repository/org/apache/maven/plugins/maven-compiler-plugin" -type f -name 'maven-compiler-plugin-*.jar' -print -quit | grep -q .
 (
   cd "$WORKSPACE"
-  mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" $PROFILES clean verify
+  mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" $PROFILES clean install
+  for report in OfflineCacheTest McpSweepApiTest CommonsDependencyTest; do
+    test -s "target/surefire-reports/TEST-dev.offline.cache.$report.xml"
+  done
+  test -s target/failsafe-reports/TEST-dev.offline.cache.OfflineCacheIT.xml
+  test "$(java -jar target/github-mcp-cache-seed-1.0.0.jar)" = 4
   mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" $PROFILES dependency:tree
   mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" $PROFILES checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 )
 
+printf '%s\n' 'offline_extracted_bundle_verification=PASS' >> "$DIST/manifest.txt"
 echo "Created $BUNDLE"
