@@ -12,6 +12,10 @@ mkdir -p "$REPOSITORY" "$SEED/src/main/java/dev/offline/cache" \
 java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || { echo 'Java 25 required' >&2; exit 2; }
 mvn -version | grep -Fq 'Apache Maven 3.10.2' || { echo 'Maven 3.10.2 required' >&2; exit 2; }
 cp "$ROOT/pom-agent-invoker.xml" "$SEED/pom.xml"
+# The public compiler lifecycle used by the local CI overlay differs from
+# the application's managed version. Exercise both from the outgoing cache.
+sed 's|<version>3.16.0</version>|<version>3.15.0</version>|' "$SEED/pom.xml" > "$SEED/ci-overlay-pom.xml"
+grep -Fq '<version>3.15.0</version>' "$SEED/ci-overlay-pom.xml"
 cat > "$SEED/src/main/java/dev/offline/cache/JsonProbe.java" <<'JAVA'
 package dev.offline.cache;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -71,7 +75,7 @@ verify_seed() {
 verify_overlay_seed() {
     # Independently exercise the additional public test-plugin versions required
     # by the locally installed CI tooling, not just the application POM defaults.
-    "$@" -Dsurefire.version=3.5.6 clean verify
+    "$@" -f "$SEED/ci-overlay-pom.xml" -Dsurefire.version=3.5.6 clean verify
     test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.JsonProbeTest.xml"
     test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.JsonProbeIT.xml"
     test -s "$SEED/target/site/jacoco/jacoco.xml"
@@ -80,8 +84,8 @@ mvn_seed -U "$DEPENDENCY:go-offline"
 mvn_seed "$DEPENDENCY:resolve-plugins"
 resolve_public_support mvn_seed
 verify_seed mvn_seed
-mvn_seed -U -Dsurefire.version=3.5.6 "$DEPENDENCY:go-offline"
-mvn_seed -Dsurefire.version=3.5.6 "$DEPENDENCY:resolve-plugins"
+mvn_seed -U -f "$SEED/ci-overlay-pom.xml" -Dsurefire.version=3.5.6 "$DEPENDENCY:go-offline"
+mvn_seed -f "$SEED/ci-overlay-pom.xml" -Dsurefire.version=3.5.6 "$DEPENDENCY:resolve-plugins"
 verify_overlay_seed mvn_seed
 # Explicitly resolve the Maven defaults used by a minimal POM with no plugin management.
 mkdir -p "$BASE/default-seed"
@@ -117,6 +121,7 @@ com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar
 org/junit/jupiter/junit-jupiter/6.1.3/junit-jupiter-6.1.3.jar
 org/junit/platform/junit-platform-launcher/6.1.2/junit-platform-launcher-6.1.2.jar
 org/apache/maven/plugins/maven-compiler-plugin/3.16.0/maven-compiler-plugin-3.16.0.jar
+org/apache/maven/plugins/maven-compiler-plugin/3.15.0/maven-compiler-plugin-3.15.0.jar
 org/apache/maven/plugins/maven-surefire-plugin/3.6.1/maven-surefire-plugin-3.6.1.jar
 org/apache/maven/plugins/maven-failsafe-plugin/3.6.1/maven-failsafe-plugin-3.6.1.jar
 org/apache/maven/plugins/maven-surefire-plugin/3.5.6/maven-surefire-plugin-3.5.6.jar
@@ -140,6 +145,7 @@ maven_compiler_plugin_version=3.16.0
 maven_surefire_version=3.6.1
 maven_failsafe_version=3.6.1
 public_ci_overlay_surefire_failsafe_version=3.5.6
+public_ci_overlay_compiler_version=3.15.0
 public_ci_overlay_offline_verification=PASS
 jacoco_version=0.8.15
 checkstyle_version=14.3.0
