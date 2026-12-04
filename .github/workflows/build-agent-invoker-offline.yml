@@ -1,0 +1,53 @@
+name: Build Agent Invoker public Maven offline dependencies
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/build-agent-invoker-offline.yml
+      - pom-agent-invoker.xml
+      - scripts/build-agent-invoker-cache.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-maven-agent-invoker-cache
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Public Invoker dependencies and extracted offline tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: maven:3.9.16-eclipse-temurin-25
+    steps:
+      - name: Checkout only this public cache-builder repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official Maven 3.10.2 with SHA-512 verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries"
+          ARCHIVE="$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz"
+          curl -fsSL --retry 3 "$BASE/apache-maven-3.10.2-bin.tar.gz" -o "$ARCHIVE"
+          curl -fsSL --retry 3 "$BASE/apache-maven-3.10.2-bin.tar.gz.sha512" -o "$ARCHIVE.sha512"
+          expected="$(awk '{print $1}' "$ARCHIVE.sha512")"
+          printf '%s  %s\n' "$expected" "$ARCHIVE" | sha512sum -c -
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.10.2/bin" >> "$GITHUB_PATH"
+      - name: Resolve and verify public Invoker dependencies offline
+        shell: bash
+        run: bash scripts/build-agent-invoker-cache.sh
+      - name: Upload verified public Invoker cache
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-invoker-maven-offline
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
