@@ -93,6 +93,28 @@ mvn_offline() { mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository"
 resolve_public_support mvn_offline
 verify_seed mvn_offline
 (cd "$BASE/default-seed" && mvn_offline clean install)
+# Validate the exact public coordinates inside the outgoing archive, including
+# the support graph needed locally by the separately supplied private plugin.
+while read -r artifact; do
+    test -s "$VERIFY_DIR/maven-repository/$artifact" || {
+        echo "Missing public artifact: $artifact" >&2
+        exit 3
+    }
+done <<'ARTIFACTS'
+com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar
+org/junit/jupiter/junit-jupiter/6.1.3/junit-jupiter-6.1.3.jar
+org/junit/platform/junit-platform-launcher/6.1.2/junit-platform-launcher-6.1.2.jar
+org/apache/maven/plugins/maven-compiler-plugin/3.16.0/maven-compiler-plugin-3.16.0.jar
+org/apache/maven/plugins/maven-surefire-plugin/3.6.1/maven-surefire-plugin-3.6.1.jar
+org/apache/maven/plugins/maven-failsafe-plugin/3.6.1/maven-failsafe-plugin-3.6.1.jar
+org/jacoco/jacoco-maven-plugin/0.8.15/jacoco-maven-plugin-0.8.15.jar
+com/puppycrawl/tools/checkstyle/14.3.0/checkstyle-14.3.0.jar
+org/apache/maven/plugins/maven-pmd-plugin/3.28.0/maven-pmd-plugin-3.28.0.jar
+com/github/spotbugs/spotbugs-maven-plugin/4.10.5.0/spotbugs-maven-plugin-4.10.5.0.jar
+com/google/code/gson/gson/2.14.0/gson-2.14.0.jar
+org/codehaus/plexus/plexus-utils/3.6.0/plexus-utils-3.6.0.jar
+ARTIFACTS
+test ! -e "$VERIFY_DIR/maven-repository/ai/sixme"
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only
 project=agent-invoker
