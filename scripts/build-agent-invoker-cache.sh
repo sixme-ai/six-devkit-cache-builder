@@ -68,10 +68,21 @@ verify_seed() {
     "$@" "$DEPENDENCY:tree"
     "$@" install -DskipTests
 }
+verify_overlay_seed() {
+    # Independently exercise the additional public test-plugin versions required
+    # by the locally installed CI tooling, not just the application POM defaults.
+    "$@" -Dsurefire.version=3.5.6 clean verify
+    test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.JsonProbeTest.xml"
+    test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.JsonProbeIT.xml"
+    test -s "$SEED/target/site/jacoco/jacoco.xml"
+}
 mvn_seed -U "$DEPENDENCY:go-offline"
 mvn_seed "$DEPENDENCY:resolve-plugins"
 resolve_public_support mvn_seed
 verify_seed mvn_seed
+mvn_seed -U -Dsurefire.version=3.5.6 "$DEPENDENCY:go-offline"
+mvn_seed -Dsurefire.version=3.5.6 "$DEPENDENCY:resolve-plugins"
+verify_overlay_seed mvn_seed
 # Explicitly resolve the Maven defaults used by a minimal POM with no plugin management.
 mkdir -p "$BASE/default-seed"
 cat > "$BASE/default-seed/pom.xml" <<'POM'
@@ -92,6 +103,7 @@ tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 mvn_offline() { mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" "$@"; }
 resolve_public_support mvn_offline
 verify_seed mvn_offline
+verify_overlay_seed mvn_offline
 (cd "$BASE/default-seed" && mvn_offline clean install)
 # Validate the exact public coordinates inside the outgoing archive, including
 # the support graph needed locally by the separately supplied private plugin.
@@ -107,6 +119,8 @@ org/junit/platform/junit-platform-launcher/6.1.2/junit-platform-launcher-6.1.2.j
 org/apache/maven/plugins/maven-compiler-plugin/3.16.0/maven-compiler-plugin-3.16.0.jar
 org/apache/maven/plugins/maven-surefire-plugin/3.6.1/maven-surefire-plugin-3.6.1.jar
 org/apache/maven/plugins/maven-failsafe-plugin/3.6.1/maven-failsafe-plugin-3.6.1.jar
+org/apache/maven/plugins/maven-surefire-plugin/3.5.6/maven-surefire-plugin-3.5.6.jar
+org/apache/maven/plugins/maven-failsafe-plugin/3.5.6/maven-failsafe-plugin-3.5.6.jar
 org/jacoco/jacoco-maven-plugin/0.8.15/jacoco-maven-plugin-0.8.15.jar
 com/puppycrawl/tools/checkstyle/14.3.0/checkstyle-14.3.0.jar
 org/apache/maven/plugins/maven-pmd-plugin/3.28.0/maven-pmd-plugin-3.28.0.jar
@@ -125,6 +139,8 @@ junit_jupiter_version=6.1.3
 maven_compiler_plugin_version=3.16.0
 maven_surefire_version=3.6.1
 maven_failsafe_version=3.6.1
+public_ci_overlay_surefire_failsafe_version=3.5.6
+public_ci_overlay_offline_verification=PASS
 jacoco_version=0.8.15
 checkstyle_version=14.3.0
 maven_checkstyle_plugin_version=3.6.0
