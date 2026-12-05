@@ -60,20 +60,13 @@ JAVA
 cd "$WORKSPACE"
 mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
 echo 'Resolve the complete public Maven 3.10.2/plugin graph'
-mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:3.9.0:go-offline
-mvn_seed org.apache.maven.plugins:maven-dependency-plugin:3.9.0:resolve-plugins
-# Retain the previously supported public Maven API coordinates.
-for dependency in org.apache.maven:maven-plugin-api:3.9.16 org.apache.maven:maven-core:3.9.16; do
-  mvn_seed org.apache.maven.plugins:maven-dependency-plugin:3.9.0:get "-Dartifact=$dependency"
-done
+mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline
+mvn_seed org.apache.maven.plugins:maven-dependency-plugin:3.11.0:resolve-plugins
 mvn_seed clean verify
-# Retain exact plugin graphs required by older Security/CI Common consumers.
-mvn_seed org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test
-mvn_seed org.apache.maven.plugins:maven-surefire-plugin:3.6.0:test
-mvn_seed org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test
-mvn_seed org.apache.maven.plugins:maven-help-plugin:3.5.1:effective-pom -Doutput="$BASE/effective-pom.xml"
+mvn_seed install -DskipTests
+mvn_seed org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput="$BASE/effective-pom.xml"
 mvn_seed -o clean verify
-mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree
+mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree
 
 for artifact in maven-plugin-api maven-core; do
   test -s "$REPOSITORY/org/apache/maven/$artifact/3.10.2/$artifact-3.10.2.jar" || {
@@ -91,13 +84,13 @@ while read -r artifact version; do
     exit 3
   }
 done <<'PLUGINS'
-maven-compiler-plugin 3.15.0
+maven-compiler-plugin 3.16.0
 maven-resources-plugin 3.5.0
 maven-jar-plugin 3.5.1
 maven-surefire-plugin 3.6.1
-maven-install-plugin 3.1.4
+maven-install-plugin 3.2.0
 maven-clean-plugin 3.5.0
-maven-dependency-plugin 3.9.0
+maven-dependency-plugin 3.11.0
 PLUGINS
 
 while read -r group artifact version; do
@@ -107,26 +100,20 @@ while read -r group artifact version; do
     exit 3
   }
 done <<'ARTIFACTS'
-org.junit.platform junit-platform-launcher 6.1.2
+org.junit.platform junit-platform-launcher 6.1.3
 org.codehaus.plexus plexus-utils 3.6.0
 com.google.code.gson gson 2.14.0
-org.apache.maven.plugins maven-failsafe-plugin 3.5.6
-org.apache.maven.plugins maven-help-plugin 3.5.1
+org.apache.maven.plugins maven-failsafe-plugin 3.6.1
+org.apache.maven.plugins maven-help-plugin 3.6.0
 org.apache.maven.plugins maven-checkstyle-plugin 3.6.0
 org.apache.maven.plugins maven-pmd-plugin 3.28.0
-org.jacoco jacoco-maven-plugin 0.8.15
-com.puppycrawl.tools checkstyle 14.3.0
+org.jacoco jacoco-maven-plugin 0.8.16
+com.puppycrawl.tools checkstyle 14.5.0
 com.github.spotbugs spotbugs-maven-plugin 4.10.5.0
 ARTIFACTS
 # Never ship the private motor or its POM in this public repository.
 test ! -e "$REPOSITORY/ai/sixme"
-for version in 3.5.6 3.6.0 3.6.1; do
-  jar="$REPOSITORY/org/apache/maven/plugins/maven-surefire-plugin/$version/maven-surefire-plugin-$version.jar"
-  test -s "$jar" || exit 3
-done
-for artifact in maven-plugin-api maven-core; do
-  test -s "$REPOSITORY/org/apache/maven/$artifact/3.9.16/$artifact-3.9.16.jar" || exit 3
-done
+rm -rf "$REPOSITORY/dev/offline/cache"
 find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
 BUNDLE="$DIST/six-ci-common-maven-repository-offline.tar.gz"
 tar -czf "$BUNDLE" -C "$BASE" maven-repository
@@ -146,19 +133,13 @@ for report in \
   test -s "$report"
 done
 mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
-  org.apache.maven.plugins:maven-help-plugin:3.5.1:effective-pom -Doutput="$BASE/offline-effective-pom.xml"
-mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
-  org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test
-mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
-  org.apache.maven.plugins:maven-surefire-plugin:3.6.0:test
+  org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput="$BASE/offline-effective-pom.xml"
 mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
   org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test
 mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
-  org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree
+  org.apache.maven.plugins:maven-dependency-plugin:3.11.0:tree
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" install -DskipTests
 
-cp "$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz" "$DIST/"
-cp "$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz.sha512" "$DIST/"
-(cd "$DIST" && expected=$(awk '{print $1}' apache-maven-3.10.2-bin.tar.gz.sha512) && printf '%s  %s\n' "$expected" apache-maven-3.10.2-bin.tar.gz | sha512sum -c -)
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only
 project=ci-common
@@ -166,15 +147,17 @@ java_major=25
 maven_version=3.10.2
 maven_core_version=3.10.2
 maven_plugin_api_version=3.10.2
-surefire_version=3.5.6
-failsafe_version=3.5.6
+surefire_version=3.6.1
+failsafe_version=3.6.1
 public_ci_common_dependency_target=1.0.4
 gson_version=2.14.0
-junit_platform_launcher_version=6.1.2
+junit_platform_launcher_version=6.1.3
+junit_jupiter_version=6.1.3
+jacoco_version=0.8.16
+checkstyle_version=14.5.0
 plexus_utils_version=3.6.0
 quality_plugins_verified_offline=PASS
 private_motor_included=FALSE
-surefire_compat_versions=3.5.6,3.6.0,3.6.1
 synthetic_junit_execution=PASS
 offline_extracted_bundle_verification=PASS
 private_repository_checkout=FALSE

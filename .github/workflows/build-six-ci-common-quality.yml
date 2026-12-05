@@ -21,12 +21,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install official Maven 3.10.2 with SHA-256 verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries"
+          ARCHIVE="$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz"
+          curl -fsSL --retry 3 "$BASE/apache-maven-3.10.2-bin.tar.gz" -o "$ARCHIVE"
+          printf '%s  %s\n' 8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249 "$ARCHIVE" | sha256sum -c -
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.10.2/bin" >> "$GITHUB_PATH"
+
       - name: Resolve and run synthetic public CI quality tools
         shell: bash
         run: |
           set -euo pipefail
           TMP="$(mktemp -d)"
-          REPO="$TMP/repository"
+          REPO="$TMP/maven-repository"
           PROJECT="$TMP/synthetic"
           mkdir -p "$REPO" "$PROJECT/src/main/java/dev/offline" "$PROJECT/src/test/java/dev/offline" dist
           cp pom-six-ci-common-quality.xml "$PROJECT/pom.xml"
@@ -46,7 +57,7 @@ jobs:
           }
           JAVA
           cd "$PROJECT"
-          mvn -B -ntp -U "-Dmaven.repo.local=$REPO" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:go-offline
+          mvn -B -ntp -U "-Dmaven.repo.local=$REPO" org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline
           mvn -B -ntp "-Dmaven.repo.local=$REPO" clean verify
           mvn -B -ntp -o "-Dmaven.repo.local=$REPO" clean verify
           test -s "$PROJECT/target/surefire-reports/TEST-dev.offline.ProbeTest.xml"
@@ -55,21 +66,24 @@ jobs:
             org/apache/maven/plugins/maven-checkstyle-plugin/3.6.0/maven-checkstyle-plugin-3.6.0.jar \
             org/apache/maven/plugins/maven-pmd-plugin/3.28.0/maven-pmd-plugin-3.28.0.jar \
             com/github/spotbugs/spotbugs-maven-plugin/4.10.5.0/spotbugs-maven-plugin-4.10.5.0.jar \
-            org/jacoco/jacoco-maven-plugin/0.8.15/jacoco-maven-plugin-0.8.15.jar \
-            org/apache/maven/plugins/maven-failsafe-plugin/3.6.0/maven-failsafe-plugin-3.6.0.jar; do
+            org/jacoco/jacoco-maven-plugin/0.8.16/jacoco-maven-plugin-0.8.16.jar \
+            org/apache/maven/plugins/maven-failsafe-plugin/3.6.1/maven-failsafe-plugin-3.6.1.jar; do
               test -s "$REPO/$item"
           done
           find "$REPO" -type f -name '*.lastUpdated' -delete
-          tar -czf "$GITHUB_WORKSPACE/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP" repository
+          tar -czf "$GITHUB_WORKSPACE/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP" maven-repository
           (cd "$GITHUB_WORKSPACE/dist" && sha256sum six-ci-common-quality-offline.tar.gz > six-ci-common-quality-offline.tar.gz.sha256)
           mkdir -p "$TMP/extracted"
           tar -xzf "$GITHUB_WORKSPACE/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP/extracted"
-          mvn -B -ntp -o "-Dmaven.repo.local=$TMP/extracted/repository" clean verify
-          printf 'public-only=true\njava=25\nmaven=3.9.16\noffline-verify=pass\n' > "$GITHUB_WORKSPACE/dist/manifest.txt"
+          mvn -B -ntp -o "-Dmaven.repo.local=$TMP/extracted/maven-repository" clean verify
+          printf 'public-only=true\njava=25\nmaven=3.10.2\noffline-verify=pass\n' > "$GITHUB_WORKSPACE/dist/manifest.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: six-ci-common-quality-offline
-          path: dist/
+          path: |
+            dist/six-ci-common-quality-offline.tar.gz
+            dist/six-ci-common-quality-offline.tar.gz.sha256
+            dist/manifest.txt
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

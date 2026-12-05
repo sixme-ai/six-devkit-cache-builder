@@ -3,7 +3,8 @@
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TEMP_BASE="${RUNNER_TEMP:-$ROOT/.build}"
+TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aquifer-cache-XXXXXXXX")"
+trap 'rm -rf "$TEMP_BASE"' EXIT
 REPOSITORY="$TEMP_BASE/maven-repository"
 WORKSPACE="$TEMP_BASE/maven-offline-seed"
 DIST="$ROOT/dist"
@@ -13,8 +14,8 @@ if ! java -version 2>&1 | grep -Eq 'version "25([.+-]|\")'; then
   echo 'ERROR: JDK 25 is required.' >&2
   exit 2
 fi
-if ! mvn -version | grep -Fq 'Apache Maven 3.9.16'; then
-  echo 'ERROR: Maven 3.9.16 is required.' >&2
+if ! mvn -version | grep -Fq 'Apache Maven 3.10.2'; then
+  echo 'ERROR: Maven 3.10.2 is required.' >&2
   exit 2
 fi
 
@@ -74,12 +75,12 @@ printf '\n== Exercising Checkstyle, PMD, CPD and SpotBugs ==\n'
 mvn_seed -P"$P" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 
 printf '\n== Exercising Flyway Maven plugin without database connectivity ==\n'
-mvn_seed org.apache.maven.plugins:maven-help-plugin:3.5.1:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.6.0 -Dgoal=migrate -Ddetail=false
+mvn_seed org.apache.maven.plugins:maven-help-plugin:3.6.0:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.13.0 -Dgoal=migrate -Ddetail=false
 
 printf '\n== Verifying the same operations in Maven offline mode ==\n'
 mvn_seed -o -P"$P" clean verify
 mvn_seed -o -P"$P" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
-mvn_seed -o org.apache.maven.plugins:maven-help-plugin:3.5.1:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.6.0 -Dgoal=migrate -Ddetail=false
+mvn_seed -o org.apache.maven.plugins:maven-help-plugin:3.6.0:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.13.0 -Dgoal=migrate -Ddetail=false
 
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
 BUNDLE="$DIST/six-aquifer-maven-repository-offline.tar.gz"
@@ -88,11 +89,14 @@ tar -czf "$BUNDLE" -C "$TEMP_BASE" maven-repository
 cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_pom_no_private_code
 java_major=25
-maven_version=3.9.16
-spring_boot=4.1.1
-spring_ai=2.0.1
-junit_jupiter=6.1.2
-coverage=jacoco_0.8.15
+maven_version=3.10.2
+spring_boot=4.2.0
+spring_ai=2.1.0
+junit_jupiter=6.1.3
+mcp_sdk_version=2.2.0
+flyway_version=13.13.0
+checkstyle_version=14.5.0
+coverage=jacoco_0.8.16
 quality=checkstyle_3.6.0_pmd_3.28.0_spotbugs_4.10.5.0
 offline_seed_verification=PASS
 private_project_compilation=NOT_TESTED
@@ -103,8 +107,8 @@ EOF
 # Extract the ACTUAL outgoing archive and re-run all synthetic project gates
 # against the exclusively extracted repository. A missing transitive/plugin
 # dependency must fail the build before artifact publication.
-VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/maven-offline-verify-XXXXXXXX")"
-trap 'rm -rf "$VERIFY_DIR"' EXIT
+VERIFY_DIR="$TEMP_BASE/verify"
+mkdir "$VERIFY_DIR"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 test -d "$VERIFY_DIR/maven-repository"
@@ -114,6 +118,8 @@ find "$VERIFY_DIR/maven-repository/org/apache/maven/plugins/maven-compiler-plugi
   mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" -P"$P" clean verify
   mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" -P"$P" dependency:tree
   mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" -P"$P" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
+  mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" org.apache.maven.plugins:maven-help-plugin:3.6.0:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.13.0 -Dgoal=migrate -Ddetail=false
 )
 
+printf '%s\n' 'offline_extracted_bundle_verification=PASS' >> "$DIST/manifest.txt"
 printf '\nCreated %s\n' "$BUNDLE"

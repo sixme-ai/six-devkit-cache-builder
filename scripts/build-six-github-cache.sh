@@ -40,7 +40,7 @@ class OfflineCacheTest {
   @Test void checksJUnit() { assertEquals(4, Seed.twice(2)); }
 }
 JAVA
-# Verify the exact SDK 2.1.0 Servlet sweeper API at compile and test time.
+# Verify the exact SDK 2.2.0 Servlet sweeper API at compile and test time.
 cat > "$WORKSPACE/src/test/java/dev/offline/cache/McpSweepApiTest.java" <<'JAVA'
 package dev.offline.cache;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
@@ -89,18 +89,18 @@ echo "Verifying github-mcp with Maven -o and the SAME repository..."
 mvn_seed -o $PROFILES clean verify
 mvn_seed -o $PROFILES checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 for artifact in mcp mcp-core mcp-json-jackson3; do
-  test -s "$REPOSITORY/io/modelcontextprotocol/sdk/$artifact/2.1.0/$artifact-2.1.0.jar" || { echo "Missing canonical SDK $artifact:2.1.0" >&2; exit 3; }
+  test -s "$REPOSITORY/io/modelcontextprotocol/sdk/$artifact/2.2.0/$artifact-2.2.0.jar" || { echo "Missing canonical SDK $artifact:2.2.0" >&2; exit 3; }
 done
-test -s "$REPOSITORY/io/modelcontextprotocol/sdk/mcp-bom/2.1.0/mcp-bom-2.1.0.pom" || { echo 'Missing canonical SDK mcp-bom:2.1.0' >&2; exit 3; }
-test -s "$REPOSITORY/org/springframework/ai/spring-ai-mcp/2.0.1/spring-ai-mcp-2.0.1.jar" || { echo "Missing org/springframework/ai/spring-ai-mcp/2.0.1/spring-ai-mcp-2.0.1.jar" >&2; exit 3; }
-test -s "$REPOSITORY/org/springframework/ai/mcp-spring-webmvc/2.0.1/mcp-spring-webmvc-2.0.1.jar" || { echo "Missing org/springframework/ai/mcp-spring-webmvc/2.0.1/mcp-spring-webmvc-2.0.1.jar" >&2; exit 3; }
-test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-security/4.1.1/spring-boot-starter-security-4.1.1.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-security/4.1.1/spring-boot-starter-security-4.1.1.jar" >&2; exit 3; }
-test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.1.1/spring-boot-starter-oauth2-resource-server-4.1.1.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.1.1/spring-boot-starter-oauth2-resource-server-4.1.1.jar" >&2; exit 3; }
-test -s "$REPOSITORY/org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1.jar" || { echo "Missing org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1.jar" >&2; exit 3; }
+test -s "$REPOSITORY/io/modelcontextprotocol/sdk/mcp-bom/2.2.0/mcp-bom-2.2.0.pom" || { echo 'Missing canonical SDK mcp-bom:2.2.0' >&2; exit 3; }
+test -s "$REPOSITORY/org/springframework/ai/spring-ai-mcp/2.1.0/spring-ai-mcp-2.1.0.jar" || { echo "Missing org/springframework/ai/spring-ai-mcp/2.1.0/spring-ai-mcp-2.1.0.jar" >&2; exit 3; }
+test -s "$REPOSITORY/org/springframework/ai/mcp-spring-webmvc/2.1.0/mcp-spring-webmvc-2.1.0.jar" || { echo "Missing org/springframework/ai/mcp-spring-webmvc/2.1.0/mcp-spring-webmvc-2.1.0.jar" >&2; exit 3; }
+test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-security/4.2.0/spring-boot-starter-security-4.2.0.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-security/4.2.0/spring-boot-starter-security-4.2.0.jar" >&2; exit 3; }
+test -s "$REPOSITORY/org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.2.0/spring-boot-starter-oauth2-resource-server-4.2.0.jar" || { echo "Missing org/springframework/boot/spring-boot-starter-oauth2-resource-server/4.2.0/spring-boot-starter-oauth2-resource-server-4.2.0.jar" >&2; exit 3; }
+test -s "$REPOSITORY/org/springframework/security/spring-security-oauth2-jose/7.2.0/spring-security-oauth2-jose-7.2.0.jar" || { echo "Missing org/springframework/security/spring-security-oauth2-jose/7.2.0/spring-security-oauth2-jose-7.2.0.jar" >&2; exit 3; }
 for gav in \
-  org/apache/commons/commons-compress/1.27.1/commons-compress-1.27.1 \
-  commons-codec/commons-codec/1.17.1/commons-codec-1.17.1 \
-  org/apache/commons/commons-lang3/3.16.0/commons-lang3-3.16.0; do
+  org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0 \
+  commons-codec/commons-codec/1.23.0/commons-codec-1.23.0 \
+  org/apache/commons/commons-lang3/3.22.0/commons-lang3-3.22.0; do
   test -s "$REPOSITORY/$gav.jar" && test -s "$REPOSITORY/$gav.pom" || {
     echo "Missing exact public GAV: $gav" >&2; exit 3;
   }
@@ -117,14 +117,17 @@ source=public_synthetic_dependency_coordinates_only
 project=github-mcp
 java_major=25
 maven_version=3.10.2
-spring_boot_version=4.1.1
-spring_ai_version=2.0.1
-junit_jupiter_version=6.1.2
-commons_compress_version=1.27.1
-commons_codec_version=1.17.1
-commons_lang3_version=3.16.0
-maven_surefire_version=3.6.0
-mcp_sdk_version=2.1.0
+spring_boot_version=4.2.0
+spring_ai_version=2.1.0
+junit_jupiter_version=6.1.3
+commons_compress_version=1.28.0
+commons_codec_version=1.23.0
+commons_lang3_version=3.22.0
+maven_surefire_version=3.6.1
+mcp_sdk_version=2.2.0
+jacoco_version=0.8.16
+checkstyle_version=14.5.0
+maven_dependency_plugin_version=3.11.0
 offline_seed_verification=PASS
 private_project_compilation=NOT_TESTED
 external_integrations=NOT_TESTED

@@ -60,9 +60,11 @@ mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
 mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline
 mvn_seed org.apache.maven.plugins:maven-dependency-plugin:3.11.0:resolve-plugins
 mvn_seed clean verify
+mvn_seed checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 mvn_seed install -DskipTests
 test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
 test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+test -s "$SEED/target/site/jacoco/jacoco.xml"
 for spec in \
   org/springframework/boot/spring-boot-starter-oauth2-client/4.2.0/spring-boot-starter-oauth2-client-4.2.0.jar \
   org/springframework/ai/spring-ai-mcp/2.1.0/spring-ai-mcp-2.1.0.jar \
@@ -81,6 +83,8 @@ for spec in \
   org/apache/maven/plugins/maven-deploy-plugin/3.2.0/maven-deploy-plugin-3.2.0.jar; do
   test -s "$REPOSITORY/$spec" || { echo "Missing public coordinate: $spec" >&2; exit 3; }
 done
+rm -rf "$REPOSITORY/dev/offline/cache"
+test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
 tar -czf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE" maven-repository
 (cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
@@ -88,12 +92,11 @@ mkdir -p "$BASE/fresh"
 (cd "$DIST" && sha256sum -c six-security-maven-repository-offline.tar.gz.sha256)
 tar -xzf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE/fresh"
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" clean verify
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" install -DskipTests
 test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
 test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
-cp "$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz" "$DIST/"
-cp "$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz.sha512" "$DIST/"
-(cd "$DIST" && expected=$(awk '{print $1}' apache-maven-3.10.2-bin.tar.gz.sha512) && printf '%s  %s\n' "$expected" apache-maven-3.10.2-bin.tar.gz | sha512sum -c -)
+test -s "$SEED/target/site/jacoco/jacoco.xml"
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only
 project=six-security
@@ -108,6 +111,9 @@ maven_compiler_plugin_version=3.16.0
 maven_dependency_plugin_version=3.11.0
 maven_surefire_version=3.6.1
 maven_failsafe_version=3.6.1
+jacoco_version=0.8.16
+checkstyle_version=14.5.0
+quality_plugins_verified_offline=PASS
 offline_extracted_bundle_verification=PASS
 private_ci_common_plugin=NOT_INCLUDED
 private_security_project_build=NOT_TESTED

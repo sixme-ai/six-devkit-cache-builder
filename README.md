@@ -18,24 +18,26 @@ Each workflow is **independent** and has its own `workflow_dispatch`, push-path 
 
 ### Versions and scope
 
-- Toolchain: Java 25; Maven 3.9.16 for the generic seeds; Maven 3.10.2 for Security and Invoker.
-- Aquifer: its existing public synthetic Spring Boot 4.1.1 / Spring AI 2.0.1 / Flyway 13.6.0 seed, left unchanged.
-- GitHub MCP: Spring Boot 4.1.1, Spring AI 2.0.1, Spring MVC/Tomcat, Spring AI MCP SDK + explicit servlet library, Spring Security, OAuth2 Resource Server and JOSE/JWT; JUnit 6.1.2, JaCoCo 0.8.15, Checkstyle, PMD, SpotBugs. **No automatic `spring-ai-starter-mcp-server-webmvc` transport**. No Chess/PostgreSQL seed dependencies.
+- Toolchain: Java 25 LTS; Maven 3.10.2 for every active Maven seed. The older Maven container is only a bootstrap image, never the resolver for the outgoing cache.
+- Aquifer: Spring Boot 4.2.0 / Spring AI 2.1.0 / MCP SDK 2.2.0 / Flyway 13.13.0 / JUnit 6.1.3.
+- GitHub MCP: Spring Boot 4.2.0, Spring AI 2.1.0, MCP SDK 2.2.0, Spring MVC/Tomcat, Spring AI MCP SDK + explicit servlet library, Spring Security, OAuth2 Resource Server and JOSE/JWT; JUnit 6.1.3, JaCoCo 0.8.16, Checkstyle, PMD, SpotBugs. **No automatic `spring-ai-starter-mcp-server-webmvc` transport**. No Chess/PostgreSQL seed dependencies.
 - Security: Spring Boot 4.2.0, Spring AI 2.1.0, MCP Java SDK 2.2.0, JUnit 6.1.3, Commons Compress 1.28.0, Commons Codec 1.23.0, Commons Lang 3.22.0; Build Helper 3.8.0, Maven Compiler 3.16.0, Dependency 3.11.0, Install/Deploy 3.2.0, Surefire/Failsafe 3.6.1. The cache smoke test compiles a fixture source through Build Helper.
 - Invoker: Jackson Databind 2.23.0, JUnit 6.1.3, Java 25 compiler 3.16.0, Surefire/Failsafe 3.6.1, Maven lifecycle and public quality plugins. Its synthetic seed verifies the extracted standalone cache; the private CI Common plugin is not included.
-- Chess: all public dependencies from supported Chess POMs (sprint-3 and sprint-4): JUnit 6.1.2, Testcontainers PostgreSQL 2.0.5, PostgreSQL JDBC 42.7.13, Jackson Annotations 2.22 (test), compiler, resources 3.5.0, enforcer, Surefire/Failsafe. Artifacts repeated in other projects are still bundled independently here. **No Spring AI / OAuth / Aquifer dependencies** unless required by a Chess POM.
+- Chess: all public dependencies from supported Chess POMs (sprint-3 and sprint-4): JUnit 6.1.3, Testcontainers PostgreSQL 2.0.5, PostgreSQL JDBC 42.7.14, Jackson Annotations 2.22 (test), compiler, resources 3.5.0, enforcer, Surefire/Failsafe. Artifacts repeated in other projects are still bundled independently here. **No Spring AI / OAuth / Aquifer dependencies** unless required by a Chess POM.
+
+- CI Common: Maven API/Core 3.10.2, JUnit/Launcher 6.1.3, Compiler 3.16.0, Surefire/Failsafe 3.6.1, Dependency 3.11.0, Install 3.2.0, JaCoCo 0.8.16 and Checkstyle 14.5.0.
 
 ## Build and download
 
 Select the **project-specific workflow** in the Actions tab, click **Run workflow** on `main`, then download **that workflow run's artifact**. A push modifying that project's manifest/script also starts its Action. Artifacts are retained for 7 days.
 
-Each artifact ZIP contains a `maven-repository` tarball, its `.sha256`, and `manifest.txt`. Verify the SHA-256 before integrating into a local DevKit. No workflow checks out any private project or uploads secrets.
+Each Maven dependency ZIP contains exactly one `maven-repository` tarball, its `.sha256`, and `manifest.txt`. The Maven executable distribution is separate; never include it in a dependency ZIP. Verify the SHA-256 before integrating into a local DevKit. No workflow checks out any private project or uploads secrets.
 
 A green workflow proves only **public dependency resolution and synthetic online/offline smoke tests**. It does **not** prove that the real application builds, that OAuth authenticates, or that external provider/DB tests passed. Those must be run in the relevant private project and QA environment.
 
-### Backward compatibility
+### Current dependency baseline
 
-`pom-six-github-compat.xml` is an archived synthetic compatibility seed, **not used by any current workflow**. Keep it for historical comparison; do not use it to generate new GitHub MCP bundles.
+Active seeds target the current compatible version set only. No additional older Maven API, compiler or Surefire/Failsafe version is explicitly seeded for backward compatibility. Transitive dependencies required by upstream artifacts are preserved. `pom-six-github-compat.xml` is historical and is not built by any workflow.
 
 ## Optional offline Pocket ID for agent terminals
 

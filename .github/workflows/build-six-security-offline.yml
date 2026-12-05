@@ -29,16 +29,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install official Maven 3.10.2 with SHA-512 verification
+      - name: Install official Maven 3.10.2 with SHA-256 verification
         shell: bash
         run: |
           set -euo pipefail
           BASE="https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries"
           ARCHIVE="$RUNNER_TEMP/apache-maven-3.10.2-bin.tar.gz"
           curl -fsSL --retry 3 "$BASE/apache-maven-3.10.2-bin.tar.gz" -o "$ARCHIVE"
-          curl -fsSL --retry 3 "$BASE/apache-maven-3.10.2-bin.tar.gz.sha512" -o "$ARCHIVE.sha512"
-          expected="$(awk '{print $1}' "$ARCHIVE.sha512")"
-          printf '%s  %s\n' "$expected" "$ARCHIVE" | sha512sum -c -
+          printf '%s  %s\n' 8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249 "$ARCHIVE" | sha256sum -c -
           tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/apache-maven-3.10.2/bin" >> "$GITHUB_PATH"
 
@@ -50,7 +48,51 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: six-security-maven-offline
-          path: dist/
+          path: |
+            dist/six-security-maven-repository-offline.tar.gz
+            dist/six-security-maven-repository-offline.tar.gz.sha256
+            dist/manifest.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  release:
+    name: Verify and publish directly downloadable ZIP
+    needs: prepare
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Retrieve only this project's finished dependency bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: six-security-maven-offline
+          path: dist
+
+      - name: Verify the Maven tarball and package public ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c six-security-maven-repository-offline.tar.gz.sha256
+          test -s manifest.txt
+          zip -q -0 -j "$RUNNER_TEMP/six-security-maven-offline.zip" \
+            "six-security-maven-repository-offline.tar.gz" \
+            "six-security-maven-repository-offline.tar.gz.sha256" \
+            manifest.txt
+          unzip -t "$RUNNER_TEMP/six-security-maven-offline.zip"
+
+      - name: Publish a public direct-download GitHub Release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="offline-security-${GITHUB_RUN_ID}"
+          gh release create "$TAG" "$RUNNER_TEMP/six-security-maven-offline.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Security Maven offline - run ${GITHUB_RUN_ID}" \
+            --notes "Public synthetic Maven dependencies only. Source commit: ${GITHUB_SHA}; Actions run: ${GITHUB_RUN_ID}. Verify the included tarball SHA-256 before installing. This is not an application functionality test." \
+            --latest=false

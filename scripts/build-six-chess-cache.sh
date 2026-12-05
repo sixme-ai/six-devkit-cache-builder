@@ -2,13 +2,14 @@
 # Public dependency-only seed for chess. No checkout of private repositories.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TEMP_BASE="${RUNNER_TEMP:-$ROOT/.build}"
+TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/chess-cache-XXXXXXXX")"
+trap 'rm -rf "$TEMP_BASE"' EXIT
 REPOSITORY="$TEMP_BASE/maven-repository"
 WORKSPACE="$TEMP_BASE/seed-chess"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$WORKSPACE/src/main/java/dev/offline/cache" "$WORKSPACE/src/test/java/dev/offline/cache" "$DIST"
 java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || { echo 'JDK 25 required' >&2; exit 2; }
-mvn -version | grep -Fq 'Apache Maven 3.9.16' || { echo 'Maven 3.9.16 required' >&2; exit 2; }
+mvn -version | grep -Fq 'Apache Maven 3.10.2' || { echo 'Maven 3.10.2 required' >&2; exit 2; }
 cp "$ROOT/pom-six-chess.xml" "$WORKSPACE/pom.xml"
 cat > "$WORKSPACE/src/main/java/dev/offline/cache/Seed.java" <<'JAVA'
 package dev.offline.cache;
@@ -51,7 +52,7 @@ echo "Verifying chess with Maven -o and the SAME repository..."
 mvn_seed -o $PROFILES clean verify
 
 test -s "$REPOSITORY/org/testcontainers/testcontainers-postgresql/2.0.5/testcontainers-postgresql-2.0.5.jar" || { echo "Missing org/testcontainers/testcontainers-postgresql/2.0.5/testcontainers-postgresql-2.0.5.jar" >&2; exit 3; }
-test -s "$REPOSITORY/org/postgresql/postgresql/42.7.13/postgresql-42.7.13.jar" || { echo "Missing org/postgresql/postgresql/42.7.13/postgresql-42.7.13.jar" >&2; exit 3; }
+test -s "$REPOSITORY/org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar" || { echo "Missing org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar" >&2; exit 3; }
 test -s "$REPOSITORY/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar" || { echo "Missing Chess jackson-annotations:2.22" >&2; exit 3; }
 test -s "$REPOSITORY/org/apache/maven/plugins/maven-resources-plugin/3.5.0/maven-resources-plugin-3.5.0.jar" || { echo "Missing Chess maven-resources-plugin:3.5.0" >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
@@ -62,7 +63,7 @@ cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_dependency_coordinates_only
 project=chess
 java_major=25
-maven_version=3.9.16
+maven_version=3.10.2
 offline_seed_verification=PASS
 private_project_compilation=NOT_TESTED
 external_integrations=NOT_TESTED
@@ -73,8 +74,8 @@ EOF
 # Extract the ACTUAL outgoing archive and re-run all synthetic project gates
 # against the exclusively extracted repository. A missing transitive/plugin
 # dependency must fail the build before artifact publication.
-VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/maven-offline-verify-XXXXXXXX")"
-trap 'rm -rf "$VERIFY_DIR"' EXIT
+VERIFY_DIR="$TEMP_BASE/verify"
+mkdir "$VERIFY_DIR"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 test -d "$VERIFY_DIR/maven-repository"
@@ -86,4 +87,5 @@ find "$VERIFY_DIR/maven-repository/org/apache/maven/plugins/maven-compiler-plugi
   : # Chess has no Checkstyle, PMD or SpotBugs plugin in its own POM.
 )
 
+printf '%s\n' 'offline_extracted_bundle_verification=PASS' >> "$DIST/manifest.txt"
 echo "Created $BUNDLE"
