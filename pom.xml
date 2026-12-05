@@ -111,7 +111,11 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-dependency-plugin</artifactId>
         <version>3.11.0</version>
-      </plugin>
+      <executions><execution><id>cache-ci-common-junit-platform</id><phase>validate</phase><goals><goal>get</goal></goals>
+        <configuration><artifact>org.junit.platform:junit-platform-launcher:6.1.2</artifact>
+          <transitive>true</transitive></configuration>
+      </execution></executions>
+    </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
