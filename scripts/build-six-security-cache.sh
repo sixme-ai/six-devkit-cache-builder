@@ -57,8 +57,11 @@ class SecurityApiProbeIT {
 JAVA
 cd "$SEED"
 mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
-mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:3.11.0:go-offline
-mvn_seed org.apache.maven.plugins:maven-dependency-plugin:3.11.0:resolve-plugins
+# Resolve all project scopes, but never the parent's entire pluginManagement.
+DEPENDENCY=org.apache.maven.plugins:maven-dependency-plugin:3.11.0
+PLUGINS=maven-clean-plugin,maven-resources-plugin,maven-compiler-plugin,maven-surefire-plugin,maven-jar-plugin,maven-failsafe-plugin,maven-install-plugin,maven-deploy-plugin,maven-dependency-plugin,jacoco-maven-plugin,maven-checkstyle-plugin,maven-pmd-plugin,spotbugs-maven-plugin,build-helper-maven-plugin
+mvn_seed -U "$DEPENDENCY:resolve" -DincludeScope=test
+mvn_seed "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
 mvn_seed clean verify
 mvn_seed checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 mvn_seed install -DskipTests
@@ -86,11 +89,26 @@ done
 rm -rf "$REPOSITORY/dev/offline/cache"
 test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
-tar -czf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE" maven-repository
+# These managed plugins are not used by this seed. Reject pollution rather than pruning transitive dependencies.
+for artifact in kotlin-maven-plugin hibernate-maven-plugin liquibase-maven-plugin jooq-codegen-maven native-maven-plugin protobuf-maven-plugin flyway-maven-plugin; do
+  unexpected="$(find "$REPOSITORY" -type f -name "$artifact-*.jar" -print -quit)"
+  if [[ -n "$unexpected" ]]; then
+    echo "Unexpected unrelated managed plugin: $unexpected" >&2
+    exit 3
+  fi
+done
+printf '\nLargest JAR groups (bytes):\n'
+find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=split($1,p,"/"); g=p[1]; for(j=2;j<=n-3;j++) g=g"/"p[j]; bytes[g]+=$2} END {for(g in bytes) print bytes[g],g}' | sort -nr | sed -n '1,20p'
+CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
+CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
+BUNDLE="$DIST/six-security-maven-repository-offline.tar.gz"
+tar -czf "$BUNDLE" -C "$BASE" maven-repository
 (cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
 mkdir -p "$BASE/fresh"
 (cd "$DIST" && sha256sum -c six-security-maven-repository-offline.tar.gz.sha256)
 tar -xzf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE/fresh"
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve" -DincludeScope=test
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" clean verify
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" install -DskipTests
@@ -119,4 +137,5 @@ private_ci_common_plugin=NOT_INCLUDED
 private_security_project_build=NOT_TESTED
 external_integrations=NOT_TESTED
 MANIFEST
+printf 'plugin_resolution=explicit_allowlist\ncache_jar_count=%s\ncache_file_bytes=%s\ncache_archive_bytes=%s\n' "$CACHE_JAR_COUNT" "$CACHE_FILE_BYTES" "$(stat -c %s "$BUNDLE")" >> "$DIST/manifest.txt"
 echo "Public Six Security Maven cache verified"
