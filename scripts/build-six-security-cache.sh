@@ -139,6 +139,26 @@ verify_compat() {
   test -s "$COMPAT/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
   test -s "$COMPAT/target/site/jacoco/jacoco.xml"
 }
+# The released CI Common still invokes these versions; keep the 3.6.1 seed unchanged.
+verify_ci_common_test_plugins() {
+  local repo="$1"
+  shift
+  local -a maven=(mvn -B -ntp "$@" "-Dmaven.repo.local=$repo" -f "$SEED/pom.xml")
+  "${maven[@]}" clean test-compile \
+    org.apache.maven.plugins:maven-surefire-plugin:3.5.6:test \
+    org.apache.maven.plugins:maven-failsafe-plugin:3.5.6:integration-test \
+    org.apache.maven.plugins:maven-failsafe-plugin:3.5.6:verify \
+    -DfailIfNoTests=true
+  test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+  test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+  local plugin gav
+  for plugin in maven-surefire-plugin maven-failsafe-plugin; do
+    gav="org/apache/maven/plugins/$plugin/3.5.6/$plugin-3.5.6"
+    test -s "$repo/$gav.jar" && test -s "$repo/$gav.pom" || {
+      echo "Missing CI Common compatibility coordinate: $gav" >&2; exit 3;
+    }
+  done
+}
 mvn_seed -U "$DEPENDENCY:resolve" -DincludeScope=test
 mvn_seed "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
 mvn_seed clean verify
@@ -166,6 +186,7 @@ for spec in \
   test -s "$REPOSITORY/$spec" || { echo "Missing public coordinate: $spec" >&2; exit 3; }
 done
 verify_compat "$REPOSITORY"
+verify_ci_common_test_plugins "$REPOSITORY"
 rm -rf "$REPOSITORY/dev/offline/cache"
 test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
@@ -196,6 +217,7 @@ test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTe
 test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
 test -s "$SEED/target/site/jacoco/jacoco.xml"
 verify_compat "$BASE/fresh/maven-repository" -o
+verify_ci_common_test_plugins "$BASE/fresh/maven-repository" -o
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only
 project=six-security
@@ -226,6 +248,9 @@ compat_maven_dependency_plugin_version=3.9.0
 compat_jacoco_version=0.8.15
 compat_checkstyle_version=14.3.0
 compat_offline_extracted_bundle_verification=PASS
+ci_common_compat_surefire_version=3.5.6
+ci_common_compat_failsafe_version=3.5.6
+ci_common_compat_test_plugins_offline_verification=PASS
 offline_extracted_bundle_verification=PASS
 private_ci_common_plugin=NOT_INCLUDED
 private_security_project_build=NOT_TESTED
