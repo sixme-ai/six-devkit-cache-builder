@@ -116,6 +116,9 @@ jobs:
             python3 scripts/verify_cache_reuse.py "$RUNNER_TEMP/first-manifest.txt" dist/manifest.txt
           fi
           printf 'cache_restore_uncompressed_bytes=%s\n' "$restored_bytes" >> dist/manifest.txt
+          gate=()
+          if [[ "$VERIFY_REUSE" == true ]]; then gate+=(--require-reuse); fi
+          python3 scripts/validate_bundle.py "$PROJECT" "dist/$ARCHIVE" "$GITHUB_SHA" "${gate[@]}"
           python3 - "$RUNNER_TEMP/first-manifest.txt" dist/manifest.txt >> "$GITHUB_OUTPUT" <<'PY'
           import json, sys
           from pathlib import Path

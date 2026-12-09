@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 import threading
 import unittest
 import urllib.error
@@ -16,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import central_cache
 from central_cache import CentralCache, CacheHandler, ThreadingHTTPServer, artifact_path, digest_file, retry_delay
+from bundle_inventory import artifact_inventory, verify_transfers
+from validate_bundle import validate_reuse, validate_transport
 
 
 class TransportTest(unittest.TestCase):
@@ -93,6 +96,19 @@ class TransportTest(unittest.TestCase):
             server.server_close()
             worker.join()
 
+    def test_empty_cache_entry_with_matching_hash_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cache = CentralCache(Path(temp))
+            path = cache.entry_path(self.relative)
+            path.mkdir()
+            data = path / 'data'
+            data.write_bytes(b'')
+            actual = digest_file(data)
+            (path / 'metadata.json').write_text(json.dumps({
+                'path': self.relative, **actual, 'upstream_sha1': actual['sha1']}))
+            self.assertIsNone(cache.verified_entry(self.relative))
+            self.assertFalse(path.exists())
+
     def seed_real_artifact(self, cache):
         # Actual bytes from the verified installed Maven distribution. This exercises
         # local integrity/serving, not trust in or a download from Maven Central.
@@ -103,6 +119,44 @@ class TransportTest(unittest.TestCase):
         (path / 'metadata.json').write_text(json.dumps({
             'path': self.relative, **actual, 'upstream_sha1': actual['sha1']}))
         return path
+
+    def test_persisted_cache_serves_two_independent_real_jar_archives(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cache_root = root / 'cache'
+            self.seed_real_artifact(CentralCache(cache_root))
+            inventories, receipts = [], []
+            for generation in ('first', 'second'):
+                cache = CentralCache(cache_root)
+                server = ThreadingHTTPServer(('127.0.0.1', 0), CacheHandler)
+                server.cache = cache
+                server.daemon_threads = False
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                repository = root / generation / 'maven-repository'
+                jar = repository / self.relative
+                jar.parent.mkdir(parents=True)
+                try:
+                    url = f'http://127.0.0.1:{server.server_port}/maven2/{self.relative}'
+                    with urllib.request.urlopen(url, timeout=5) as response, jar.open('wb') as stream:
+                        shutil.copyfileobj(response, stream)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    worker.join()
+                self.assertEqual(digest_file(jar), digest_file(self.jar))
+                archive = root / (generation + '.tar.gz')
+                with tarfile.open(archive, 'w:gz') as bundle:
+                    bundle.add(repository, arcname='maven-repository')
+                inventory = artifact_inventory(archive)
+                receipt = cache.snapshot()
+                verify_transfers(inventory, receipt)
+                validate_transport(inventory, receipt)
+                inventories.append(inventory)
+                receipts.append(receipt)
+            self.assertEqual(inventories[0], inventories[1])
+            validate_reuse(*receipts)
+            self.assertEqual(receipts[1].get('upstream_requests', 0), 0)
 
     def test_real_loopback_hits_and_corruption_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -123,6 +177,12 @@ class TransportTest(unittest.TestCase):
                 with urllib.request.urlopen(url + '.sha1', timeout=5) as response:
                     self.assertEqual(response.read().decode(), digest_file(self.jar)['sha1'])
                 self.assertEqual(cache.snapshot().get('artifact_hits'), 6)
+                self.assertEqual(cache.snapshot()['served_artifacts'], {self.relative: digest_file(self.jar)['sha256']})
+                self.assertEqual(cache.snapshot()['completed_artifact_responses'], 6)
+                with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=5) as response:
+                    self.assertEqual(response.read(), b'')
+                self.assertEqual(cache.snapshot()['artifact_hits'], 6)
+                self.assertEqual(cache.snapshot()['completed_artifact_responses'], 6)
                 self.assertEqual(cache.snapshot().get('upstream_requests', 0), 0)
                 self.assertEqual(cache.snapshot()['repeated_completed_artifact_downloads'], 0)
                 (path / 'data').write_bytes(b'corrupted')

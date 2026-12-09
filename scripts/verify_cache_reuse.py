@@ -5,14 +5,7 @@ import json
 from pathlib import Path
 
 
-def manifest_fields(path):
-    result = {}
-    for line in path.read_text(encoding='utf-8').splitlines():
-        if '=' in line:
-            key, value = line.split('=', 1)
-            if key != 'artifact_sha256':
-                result[key] = value
-    return result
+from validate_bundle import read_manifest, validate_reuse, validate_transport, json_field
 
 
 def main():
@@ -20,18 +13,20 @@ def main():
     parser.add_argument('first', type=Path)
     parser.add_argument('second', type=Path)
     args = parser.parse_args()
-    first = manifest_fields(args.first)
-    second = manifest_fields(args.second)
-    initial = json.loads(first['resolution_transport'])
-    warm = json.loads(second['resolution_transport'])
-    if first['resolution_inventory_sha256'] != second['resolution_inventory_sha256']:
-        raise SystemExit('immutable distribution changed during warm generation')
-    if warm.get('artifact_hits', 0) <= 0:
-        raise SystemExit('second generation did not reuse cached artifacts')
-    for key in ('artifact_misses', 'upstream_artifact_bytes', 'corrupt_entries',
-                'repeated_completed_artifact_downloads', 'unique_artifacts_downloaded'):
-        if warm.get(key, 0) != 0:
-            raise SystemExit(f'unexpected warm generation {key}: {warm[key]}')
+    first, first_artifacts = read_manifest(args.first)
+    second, second_artifacts = read_manifest(args.second)
+    initial = json_field(first, 'resolution_transport')
+    warm = json_field(second, 'resolution_transport')
+    if (first_artifacts != second_artifacts
+            or first['resolution_inventory_sha256'] != second['resolution_inventory_sha256']
+            or first['source_commit'] != second['source_commit']
+            or first['bundle_project'] != second['bundle_project']):
+        raise SystemExit('immutable distribution or source changed during warm generation')
+    validate_transport(first_artifacts, initial)
+    validate_transport(second_artifacts, warm)
+    validate_reuse(initial, warm)
+    if 'cache_reuse_verification' in second:
+        raise SystemExit('cache reuse receipt already present')
     with args.second.open('a', encoding='utf-8') as stream:
         stream.write('first_generation_transport=' + json.dumps(initial, sort_keys=True) + '\n')
         stream.write('first_generation_elapsed_seconds=' + first['generation_elapsed_seconds'] + '\n')

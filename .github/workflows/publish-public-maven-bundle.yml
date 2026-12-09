@@ -14,6 +14,9 @@ on:
       release_title:
         type: string
         required: true
+      verify_reuse:
+        type: boolean
+        required: true
 permissions:
   contents: read
 jobs:
@@ -28,7 +31,11 @@ jobs:
       ARCHIVE: ${{ inputs.archive }}
       TAG_PREFIX: ${{ inputs.release_tag }}
       TITLE: ${{ inputs.release_title }}
+      VERIFY_REUSE: ${{ inputs.verify_reuse }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Retrieve only this project's finished dependency bundle
         uses: actions/download-artifact@v4
         with:
@@ -40,9 +47,22 @@ jobs:
           set -euo pipefail
           [[ "$ARTIFACT" =~ ^[a-z0-9-]+$ && "$ARCHIVE" =~ ^[a-z0-9-]+\.tar\.gz$ ]]
           [[ "$TAG_PREFIX" =~ ^offline-[a-z0-9-]+$ ]]
+          project="$(python3 - "$ARTIFACT" "$ARCHIVE" "$TAG_PREFIX" "$TITLE" <<'PYPROJECT'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from compose_models import load_projects
+          projects = [name for name, spec in load_projects(Path('.')).items()
+                      if [spec['artifact'], spec['archive'], spec['release_tag'], spec['release_title']] == sys.argv[1:]]
+          if len(projects) != 1:
+              raise SystemExit('publication inputs do not identify a unique registered project')
+          print(projects[0])
+          PYPROJECT
+          )"
+          gate=()
+          if [[ "$VERIFY_REUSE" == true ]]; then gate+=(--require-reuse); fi
+          python3 scripts/validate_bundle.py "$project" "dist/$ARCHIVE" "$GITHUB_SHA" "${gate[@]}"
           cd dist
-          sha256sum -c "$ARCHIVE.sha256"
-          test -s manifest.txt
           zip -r -q -0 "$RUNNER_TEMP/$ARTIFACT.zip" "$ARCHIVE" "$ARCHIVE.sha256" manifest.txt
           unzip -t "$RUNNER_TEMP/$ARTIFACT.zip"
       - name: Publish public direct-download GitHub Release asset

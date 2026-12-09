@@ -41,13 +41,15 @@ def artifact_path(request):
     if any('SNAPSHOT' in part.upper() for part in parts):
         raise PermissionError('snapshot coordinates are not allowed')
     relative = '/'.join(parts)
-    if parts[-1].startswith('maven-metadata.xml'):
-        return relative, 'metadata'
     name = parts[-1]
     checksum = next((suffix for suffix in CHECKSUMS if name.endswith(suffix)), '')
     if checksum:
         name = name[:-len(checksum)]
-    if len(parts) < 4 or not name.startswith(parts[-3] + '-' + parts[-2]):
+    if name == 'maven-metadata.xml' and len(parts) >= 2:
+        return relative, 'metadata'
+    prefix = parts[-3] + '-' + parts[-2] if len(parts) >= 4 else ''
+    tail = name[len(prefix):] if prefix and name.startswith(prefix) else ''
+    if not re.fullmatch(r'(?:\.[A-Za-z0-9_.+()-]+|-[A-Za-z0-9_.+()-]+\.[A-Za-z0-9_.+()-]+)', tail):
         raise ValueError('not an immutable Maven release artifact')
     return relative, 'checksum' if checksum else 'artifact'
 
@@ -105,6 +107,7 @@ class CentralCache:
         self.path_locks = {}
         self.stats = Counter()
         self.completed_downloads = Counter()
+        self.served_artifacts = {}
         self.opener = urllib.request.build_opener(NoRedirect())
 
     def record(self, **counts):
@@ -114,11 +117,21 @@ class CentralCache:
     def snapshot(self):
         with self.lock:
             return {**self.stats,
+                    **{key: self.stats[key] for key in (
+                        'artifact_hits', 'artifact_misses', 'upstream_artifact_bytes',
+                        'corrupt_entries', 'completed_artifact_responses')},
+                    'served_artifacts': dict(self.served_artifacts),
                     'unique_artifacts_downloaded': len(self.completed_downloads),
                     'repeated_completed_artifact_downloads': sum(
                         n - 1 for n in self.completed_downloads.values()),
                     'max_completed_downloads_per_artifact': max(
                         self.completed_downloads.values(), default=0)}
+
+    def record_served(self, relative, digest):
+        with self.lock:
+            if self.served_artifacts.setdefault(relative, digest) != digest:
+                self.stats['conflicting_artifact_responses'] += 1
+            self.stats['completed_artifact_responses'] += 1
 
     def path_lock(self, relative):
         with self.lock:
@@ -143,16 +156,18 @@ class CentralCache:
                 raise ValueError('invalid cache entry')
             data = path / 'data'
             metadata = path / 'metadata.json'
-            if data.is_symlink() or metadata.is_symlink():
+            if (data.is_symlink() or metadata.is_symlink()
+                    or not data.is_file() or not metadata.is_file()):
                 raise ValueError('invalid cache entry files')
             saved = json.loads(metadata.read_text(encoding='utf-8'))
             actual = digest_file(data)
-            if saved['path'] != relative or any(saved[k] != v for k, v in actual.items()):
+            if (not actual['size'] or saved['path'] != relative
+                    or any(saved[k] != v for k, v in actual.items())):
                 raise ValueError('cache integrity mismatch')
             if parse_sha1(saved['upstream_sha1'].encode('ascii')) != actual['sha1']:
                 raise ValueError('upstream checksum mismatch')
             return path, saved
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.discard(path)
             return None
 
@@ -178,7 +193,9 @@ class CentralCache:
     def fetch_checksum(self, relative):
         self.record(upstream_checksum_requests=1)
         with self.upstream(relative + '.sha1') as response:
-            raw = response.read(4096)
+            raw = response.read(4097)
+        if len(raw) > 4096:
+            raise ValueError('oversized upstream SHA-1 checksum')
         parse_sha1(raw)
         self.record(upstream_checksum_bytes=len(raw))
         return raw
@@ -190,9 +207,13 @@ class CentralCache:
             stage.mkdir()
             self.record(upstream_artifact_requests=1)
             with self.upstream(relative) as response, (stage / 'data').open('wb') as output:
-                shutil.copyfileobj(response, output, CHUNK)
                 declared_size = response.headers.get('Content-Length')
+                for chunk in iter(lambda: response.read(CHUNK), b''):
+                    self.record(upstream_artifact_bytes=len(chunk))
+                    output.write(chunk)
             actual = digest_file(stage / 'data')
+            if not actual['size']:
+                raise ValueError('empty artifact transfer')
             if declared_size is not None and actual['size'] != int(declared_size):
                 raise ValueError('incomplete artifact transfer')
             raw_checksum = self.fetch_checksum(relative)
@@ -203,14 +224,15 @@ class CentralCache:
             stage.rename(path)
         with self.lock:
             self.completed_downloads[relative] += 1
-            self.stats.update(artifact_misses=1, upstream_artifact_bytes=actual['size'])
+            self.stats.update(artifact_misses=1)
         return path, metadata
 
     def artifact(self, relative, head=False):
         with self.path_lock(relative):
             entry = self.verified_entry(relative)
             if entry is not None:
-                self.record(artifact_hits=1)
+                if not head:
+                    self.record(artifact_hits=1)
                 return entry
             if head:
                 return None
@@ -239,14 +261,26 @@ class CacheHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.serve_request(head=False)
 
-    def respond(self, size, head, stream):
+    def respond(self, size, head, stream, hash_artifact=False):
         self.send_response(200)
         if size is not None:
             self.send_header('Content-Length', str(size))
         self.send_header('Content-Type', 'application/octet-stream')
         self.end_headers()
-        if not head:
+        if head:
+            return None
+        if not hash_artifact:
             shutil.copyfileobj(stream, self.wfile, CHUNK)
+            return None
+        digest = hashlib.sha256()
+        count = 0
+        for chunk in iter(lambda: stream.read(CHUNK), b''):
+            self.wfile.write(chunk)
+            digest.update(chunk)
+            count += len(chunk)
+        if count != size:
+            raise ValueError('served artifact size changed')
+        return digest.hexdigest()
 
     def serve_request(self, head):
         try:
@@ -272,7 +306,11 @@ class CacheHandler(BaseHTTPRequestHandler):
             if entry is not None:
                 path, info = entry
                 with (path / 'data').open('rb') as stream:
-                    self.respond(info['size'], head, stream)
+                    digest = self.respond(info['size'], head, stream, hash_artifact=True)
+                if digest is not None:
+                    cache.record_served(relative, digest)
+                    if digest != info['sha256']:
+                        cache.record(conflicting_artifact_responses=1)
                 return
         elif kind == 'checksum':
             raw = cache.cached_checksum(relative)
@@ -301,6 +339,8 @@ def main():
     cache = CentralCache(args.cache)
     server = ThreadingHTTPServer(('127.0.0.1', 0), CacheHandler)
     server.cache = cache
+    # Complete in-flight receipts before saving the final transport evidence.
+    server.daemon_threads = False
     signal.signal(signal.SIGTERM, stop_server)
     args.ready.write_text(str(server.server_port), encoding='ascii')
     try:

@@ -77,7 +77,8 @@ import json, sys
 print('canonical_contract=' + json.dumps(json.load(open(sys.argv[1])), sort_keys=True, separators=(',', ':')))
 PYVERIFY
 source_commit="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
-printf 'source_commit=%s\ngeneration_elapsed_seconds=%s\n' "$source_commit" \
+archive_digest="$(sha256sum "$STAGE/dist/$ARCHIVE" | cut -d' ' -f1)"
+printf 'bundle_project=%s\nbundle_archive_sha256=%s\nsource_commit=%s\ngeneration_elapsed_seconds=%s\n' "$PROJECT" "$archive_digest" "$source_commit" \
   "$(( $(date +%s) - started ))" >> "$STAGE/dist/manifest.txt"
 python3 - "$STAGE/model-provenance.json" "$STAGE/transport.json" >> "$STAGE/dist/manifest.txt" <<'PY'
 import json, sys
@@ -85,7 +86,8 @@ for key, path in [('model_provenance', sys.argv[1]), ('resolution_transport', sy
     print(key + '=' + json.dumps(json.load(open(path, encoding='utf-8')),
                                  sort_keys=True, separators=(',', ':')))
 PY
-python3 "$ROOT/scripts/bundle_inventory.py" "$STAGE/dist/$ARCHIVE" >> "$STAGE/dist/manifest.txt"
+python3 "$ROOT/scripts/bundle_inventory.py" "$STAGE/dist/$ARCHIVE" --transport "$STAGE/transport.json" >> "$STAGE/dist/manifest.txt"
+python3 "$ROOT/scripts/validate_bundle.py" "$PROJECT" "$STAGE/dist/$ARCHIVE" "$source_commit"
 mkdir -p "$ROOT/dist"
 for file in "$ARCHIVE" "$ARCHIVE.sha256" manifest.txt; do
   cp "$STAGE/dist/$file" "$ROOT/dist/$file"

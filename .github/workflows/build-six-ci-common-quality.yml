@@ -15,4 +15,4 @@ jobs:
       contents: read
     with:
       project: ci-quality
-      verify_reuse: ${{ github.ref == 'refs/heads/agente/andreia' || inputs.verify_reuse == true }}
+      verify_reuse: ${{ inputs.verify_reuse }}

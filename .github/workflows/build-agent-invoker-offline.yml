@@ -15,7 +15,7 @@ jobs:
       contents: read
     with:
       project: agent-invoker
-      verify_reuse: ${{ github.ref == 'refs/heads/agente/andreia' || inputs.verify_reuse == true }}
+      verify_reuse: ${{ inputs.verify_reuse }}
   release:
     needs: prepare
     if: github.ref == 'refs/heads/main'
@@ -27,3 +27,4 @@ jobs:
       archive: ${{ needs.prepare.outputs.archive }}
       release_tag: ${{ needs.prepare.outputs.release_tag }}
       release_title: ${{ needs.prepare.outputs.release_title }}
+      verify_reuse: ${{ inputs.verify_reuse }}

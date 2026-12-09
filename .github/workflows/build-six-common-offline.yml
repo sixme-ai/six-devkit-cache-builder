@@ -27,3 +27,4 @@ jobs:
       archive: ${{ needs.prepare.outputs.archive }}
       release_tag: ${{ needs.prepare.outputs.release_tag }}
       release_title: ${{ needs.prepare.outputs.release_title }}
+      verify_reuse: ${{ inputs.verify_reuse }}
