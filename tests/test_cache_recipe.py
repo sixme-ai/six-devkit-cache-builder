@@ -114,6 +114,7 @@ class ResolutionPlanTest(unittest.TestCase):
                 (entry / 'metadata.json').write_text(json.dumps(meta), encoding='utf-8')
             server = ThreadingHTTPServer(('127.0.0.1', 0), CacheHandler)
             server.cache = cache
+            server.daemon_threads = False
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
