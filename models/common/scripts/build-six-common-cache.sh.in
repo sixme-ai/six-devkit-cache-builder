@@ -41,7 +41,7 @@ JAVA
 }
 create_probe core 'Integer.toString(2 + 2)' '4'
 create_probe logging \
-  'org.slf4j.LoggerFactory.class.getSimpleName() + ":" + tools.jackson.core.JsonFactory.class.getSimpleName()' \
+  'org.slf4j.LoggerFactory.class.getSimpleName() + ":" + tools.jackson.core.json.JsonFactory.class.getSimpleName()' \
   'LoggerFactory:JsonFactory'
 create_probe http-spring 'org.springframework.web.servlet.ModelAndView.class.getSimpleName()' 'ModelAndView'
 create_probe mcp 'io.modelcontextprotocol.spec.McpSchema.class.getSimpleName()' 'McpSchema'
