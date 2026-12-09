@@ -1,10 +1,6 @@
 name: Export public Java 25 and Maven 3.10.2 for local CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/export-local-ci-toolchain.yml
   workflow_dispatch:
 
 permissions:
