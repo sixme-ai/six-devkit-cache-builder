@@ -14,6 +14,7 @@ from bundle_inventory import artifact_inventory, inventory_digest, verify_transf
 from compose_models import materialize, project_sources
 from shared_contracts import required_paths, selected_contracts
 from validate_bundle import verify_manifest, validate_reuse, validate_transport
+from verify_cache_reuse import record_restored_reuse, record_two_generations
 
 ARTIFACT = 'org/example/probe/1.0/probe-1.0.jar'
 PREFIX = 'maven-repository/'
@@ -215,7 +216,7 @@ class ManifestValidationTest(unittest.TestCase):
             self.verify()
         self.checksum.write_text(f'{self.digest}  {self.archive.name}\n')
         valid = {**self.fields, 'cache_reuse_verification': 'PASS',
-                 'first_generation_elapsed_seconds': '10',
+                 'cache_reuse_mode': 'two-generations', 'first_generation_elapsed_seconds': '10',
                  'first_generation_transport': json.dumps(transport_receipt(self.artifacts))}
         self.write_manifest(valid)
         self.verify(reuse=True)
@@ -227,6 +228,60 @@ class ManifestValidationTest(unittest.TestCase):
         self.write_manifest({**valid, 'first_generation_transport': json.dumps(bad)})
         with self.assertRaises(ValueError):
             self.verify(reuse=True)
+
+
+    def test_restored_cache_proof_and_gate(self):
+        key = 'public-central-v1-Linux-X64-123-1'
+        fields = {**self.fields, 'cache_restore_uncompressed_bytes': '100'}
+        self.write_manifest(fields)
+        self.assertTrue(record_restored_reuse(self.manifest, key))
+        result = self.verify(reuse=True)
+        self.assertEqual(result['cache_reuse_mode'], 'restored-cache')
+        self.assertEqual(result['cache_restored_key'], key)
+        self.assertNotIn('first_generation_transport', result)
+        with self.assertRaises(ValueError):
+            record_restored_reuse(self.manifest, key)
+
+        valid = {**fields, 'cache_reuse_mode': 'restored-cache',
+                 'cache_restored_key': key, 'cache_reuse_verification': 'PASS'}
+        for field, value in [('cache_restored_key', ''), ('cache_restored_key', 'other-cache'),
+                             ('cache_restore_uncompressed_bytes', '0'),
+                             ('cache_reuse_mode', 'unknown'),
+                             ('first_generation_elapsed_seconds', '10'),
+                             ('cache_reuse_verification', 'FAIL')]:
+            with self.subTest(field=field, value=value):
+                self.write_manifest({**valid, field: value})
+                with self.assertRaises(ValueError):
+                    self.verify(reuse=True)
+
+    def test_partial_or_unrestored_cache_requires_second_generation(self):
+        key = 'public-central-v1-Linux-X64-123-1'
+        fields = {**self.fields, 'cache_restore_uncompressed_bytes': '100'}
+        cold = {**fields, 'resolution_transport': json.dumps(transport_receipt(self.artifacts))}
+        self.write_manifest(fields)
+        self.assertFalse(record_restored_reuse(self.manifest, ''))
+        self.assertNotIn('cache_reuse_verification', self.manifest.read_text())
+        self.write_manifest(cold)
+        self.assertFalse(record_restored_reuse(self.manifest, key))
+        self.assertNotIn('cache_reuse_verification', self.manifest.read_text())
+        for counter in ('artifact_misses', 'upstream_artifact_bytes', 'corrupt_entries',
+                        'unique_artifacts_downloaded', 'repeated_completed_artifact_downloads'):
+            with self.subTest(counter=counter):
+                metrics = transport_receipt(self.artifacts, warm=True)
+                metrics[counter] = 1
+                self.write_manifest({**fields, 'resolution_transport': json.dumps(metrics),
+                                     'cache_reuse_mode': 'restored-cache', 'cache_restored_key': key,
+                                     'cache_reuse_verification': 'PASS'})
+                with self.assertRaises(ValueError):
+                    self.verify(reuse=True)
+
+        self.write_manifest(cold)
+        first = self.folder / 'first-manifest.txt'
+        first.write_bytes(self.manifest.read_bytes())
+        self.write_manifest(fields)
+        record_two_generations(first, self.manifest)
+        result = self.verify(reuse=True)
+        self.assertEqual(result['cache_reuse_mode'], 'two-generations')
 
 
 if __name__ == '__main__':

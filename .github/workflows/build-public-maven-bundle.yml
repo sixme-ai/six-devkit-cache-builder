@@ -103,19 +103,27 @@ jobs:
           ARCHIVE: ${{ steps.spec.outputs.archive }}
           MAVEN_RESOLUTION_CACHE: ${{ runner.temp }}/public-central-cache
           VERIFY_REUSE: ${{ inputs.verify_reuse }}
+          RESTORED_CACHE_KEY: ${{ steps.cache.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
           mkdir -p "$MAVEN_RESOLUTION_CACHE/entries"
           restored_bytes="$(du -sb "$MAVEN_RESOLUTION_CACHE/entries" | cut -f1)"
           bash scripts/build-maven-bundle.sh "$PROJECT"
+          printf 'cache_restore_uncompressed_bytes=%s\n' "$restored_bytes" >> dist/manifest.txt
           cp dist/manifest.txt "$RUNNER_TEMP/first-manifest.txt"
           if [[ "$VERIFY_REUSE" == true ]]; then
-            cp "dist/$ARCHIVE" "$RUNNER_TEMP/first-bundle.tar.gz"
-            bash scripts/build-maven-bundle.sh "$PROJECT"
-            python3 scripts/bundle_inventory.py "dist/$ARCHIVE" --compare "$RUNNER_TEMP/first-bundle.tar.gz"
-            python3 scripts/verify_cache_reuse.py "$RUNNER_TEMP/first-manifest.txt" dist/manifest.txt
+            if python3 scripts/verify_cache_reuse.py --restored-key "$RESTORED_CACHE_KEY" dist/manifest.txt; then
+              echo 'Cache reuse proved by a fresh generation using the restored cache'
+            else
+              status=$?
+              [[ "$status" == 3 ]] || exit "$status"
+              cp "dist/$ARCHIVE" "$RUNNER_TEMP/first-bundle.tar.gz"
+              bash scripts/build-maven-bundle.sh "$PROJECT"
+              printf 'cache_restore_uncompressed_bytes=%s\n' "$restored_bytes" >> dist/manifest.txt
+              python3 scripts/bundle_inventory.py "dist/$ARCHIVE" --compare "$RUNNER_TEMP/first-bundle.tar.gz"
+              python3 scripts/verify_cache_reuse.py "$RUNNER_TEMP/first-manifest.txt" dist/manifest.txt
+            fi
           fi
-          printf 'cache_restore_uncompressed_bytes=%s\n' "$restored_bytes" >> dist/manifest.txt
           gate=()
           if [[ "$VERIFY_REUSE" == true ]]; then gate+=(--require-reuse); fi
           python3 scripts/validate_bundle.py "$PROJECT" "dist/$ARCHIVE" "$GITHUB_SHA" "${gate[@]}"

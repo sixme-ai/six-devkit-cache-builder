@@ -14,6 +14,9 @@ from shared_contracts import (selected_contracts, verify_inventory,
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA256 = re.compile(r'[0-9a-f]{64}\Z')
+CACHE_KEY = re.compile(r'public-central-v[0-9]+-[A-Za-z0-9]+-[A-Za-z0-9]+-[0-9]+-[0-9]+\Z')
+PAIR_FIELDS = {'first_generation_transport', 'first_generation_elapsed_seconds'}
+REUSE_FIELDS = PAIR_FIELDS | {'cache_reuse_verification', 'cache_reuse_mode', 'cache_restored_key'}
 
 
 def read_manifest(path):
@@ -55,15 +58,49 @@ def validate_transport(artifacts, metrics):
         raise ValueError('inconsistent upstream artifact byte count')
 
 
-def validate_reuse(initial, warm):
+def validate_warm(warm):
     if warm['artifact_hits'] <= 0 or warm['completed_artifact_responses'] <= 0:
         raise ValueError('warm generation did not serve artifacts from the cache')
-    if initial['served_artifacts'] != warm['served_artifacts']:
-        raise ValueError('warm generation changed the artifact transfer inventory')
     for key in ('artifact_misses', 'upstream_artifact_bytes', 'corrupt_entries',
                 'repeated_completed_artifact_downloads', 'unique_artifacts_downloaded'):
         if warm[key] != 0:
             raise ValueError(f'unexpected warm generation {key}: {warm[key]}')
+
+
+def validate_reuse(initial, warm):
+    validate_warm(warm)
+    if initial['served_artifacts'] != warm['served_artifacts']:
+        raise ValueError('warm generation changed the artifact transfer inventory')
+
+
+def validate_restored_reuse(fields, warm):
+    if not CACHE_KEY.fullmatch(fields.get('cache_restored_key', '')):
+        raise ValueError('missing or invalid restored cache key')
+    if not re.fullmatch(r'[1-9][0-9]*', fields.get('cache_restore_uncompressed_bytes', '')):
+        raise ValueError('missing restored cache bytes')
+    validate_warm(warm)
+
+
+def verify_reuse_receipt(fields, artifacts, warm, required):
+    if not required and not REUSE_FIELDS & fields.keys():
+        return
+    if fields.get('cache_reuse_verification') != 'PASS':
+        raise ValueError('missing successful cache reuse receipt')
+    mode = fields.get('cache_reuse_mode')
+    if mode == 'restored-cache':
+        if PAIR_FIELDS & fields.keys():
+            raise ValueError('ambiguous cache reuse receipt')
+        validate_restored_reuse(fields, warm)
+    elif mode == 'two-generations':
+        if 'cache_restored_key' in fields:
+            raise ValueError('ambiguous cache reuse receipt')
+        if not re.fullmatch(r'[0-9]+', fields.get('first_generation_elapsed_seconds', '')):
+            raise ValueError('missing first generation duration')
+        initial = json_field(fields, 'first_generation_transport')
+        validate_transport(artifacts, initial)
+        validate_reuse(initial, warm)
+    else:
+        raise ValueError('unknown cache reuse proof mode')
 
 
 def verify_archive_checksum(archive):
@@ -120,14 +157,7 @@ def verify_manifest(root, project, archive, commit, require_reuse=False):
     verify_model_receipt(root, project, json_field(fields, 'model_provenance'))
     warm = json_field(fields, 'resolution_transport')
     validate_transport(artifacts, warm)
-    reuse_keys = {'cache_reuse_verification', 'first_generation_transport', 'first_generation_elapsed_seconds'}
-    if require_reuse or reuse_keys & fields.keys():
-        if (fields.get('cache_reuse_verification') != 'PASS'
-                or not re.fullmatch(r'[0-9]+', fields.get('first_generation_elapsed_seconds', ''))):
-            raise ValueError('missing successful cache reuse receipt')
-        initial = json_field(fields, 'first_generation_transport')
-        validate_transport(artifacts, initial)
-        validate_reuse(initial, warm)
+    verify_reuse_receipt(fields, artifacts, warm, require_reuse)
     return fields
 
 

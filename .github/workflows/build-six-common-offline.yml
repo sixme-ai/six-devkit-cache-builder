@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_reuse:
-        description: Generate twice and verify zero repeated artifact downloads
+        description: Verify cache reuse; repeat generation only when the restored cache is incomplete
         type: boolean
         default: true
 permissions:
