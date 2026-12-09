@@ -23,7 +23,10 @@ package dev.offline.cache;
 /** Synthetic public dependency probe. */
 public final class Probe {
   private Probe() { }
-  /** @return public API type name or a deterministic value */
+  /**
+   * Returns the result of the public dependency probe.
+   * @return public API type name or a deterministic value
+   */
   public static String value() { return $expression; }
 }
 JAVA
