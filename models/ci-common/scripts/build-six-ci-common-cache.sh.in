@@ -62,10 +62,8 @@ mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
 echo 'Resolve the complete public Maven @{ci-common.maven}/plugin graph'
 mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:go-offline
 mvn_seed org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:resolve-plugins
-mvn_seed clean verify
-mvn_seed install -DskipTests
+mvn_seed clean install
 mvn_seed org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:effective-pom -Doutput="$BASE/effective-pom.xml"
-mvn_seed -o clean verify
 mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
 
 for artifact in maven-plugin-api maven-core; do
@@ -126,7 +124,7 @@ mkdir -p "$VERIFY_DIR"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 test -d "$VERIFY_DIR/maven-repository"
-mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" clean verify
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" clean install
 for report in \
   target/surefire-reports/TEST-dev.offline.cache.PublicApiProbeTest.xml \
   target/failsafe-reports/TEST-dev.offline.cache.PublicApiProbeIT.xml \
@@ -139,7 +137,6 @@ mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
   org.apache.maven.plugins:maven-surefire-plugin:@{ci-common.test-plugin}:test
 mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
   org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
-mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" install -DskipTests
 
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only

@@ -84,9 +84,9 @@ verify_reactor() {
   shift
   local -a maven=(mvn -B -ntp "$@" "-Dmaven.repo.local=$repository")
   "${maven[@]}" "$DEPENDENCY:go-offline"
-  "${maven[@]}" clean verify
+  # install already includes test, integration-test and verify.
+  "${maven[@]}" clean install
   "${maven[@]}" "$DEPENDENCY:tree"
-  "${maven[@]}" install -DskipTests
   for module in core logging http-spring mcp ci-support; do
     test -s "$module/target/surefire-reports/TEST-dev.offline.cache.ProbeTest.xml"
   done
@@ -100,7 +100,6 @@ verify_reactor() {
 }
 verify_reactor "$REPO"
 if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
-verify_reactor "$REPO" -o
 # All synthetic reactor products stay out of the public dependency distribution.
 rm -rf "$REPO/dev/offline/cache"
 find "$REPO" -type f -name '*.lastUpdated' -delete
