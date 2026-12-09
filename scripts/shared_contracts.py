@@ -247,11 +247,47 @@ def write_reactor(folder, contracts):
     return sorted(profiles)
 
 
-def run_maven(folder, repository, profiles, offline, dependency_version):
-    # Resolve declared public plugins and complete dependency graphs using Maven.
-    # Run default and each profile separately so versions from distinct profiles
-    # are not silently mediated away. The real project-specific seeds exercise
-    # lifecycle goals and dynamic provider dependencies.
+LIFECYCLE_PLUGINS = frozenset({
+    'maven-clean-plugin', 'maven-resources-plugin', 'maven-compiler-plugin',
+    'maven-surefire-plugin', 'maven-jar-plugin', 'maven-install-plugin',
+    'maven-deploy-plugin', 'maven-dependency-plugin',
+})
+UNRELATED_MANAGED_PLUGINS = frozenset({
+    'kotlin-maven-plugin', 'hibernate-maven-plugin', 'liquibase-maven-plugin',
+    'jooq-codegen-maven', 'native-maven-plugin', 'protobuf-maven-plugin',
+    'flyway-maven-plugin',
+})
+
+
+def section_plugin_ids(record):
+    ids = {p['artifactId'] for key in ('plugins', 'managed_plugins') for p in record[key]}
+    for profile in record['profiles']:
+        ids.update(section_plugin_ids(profile['sections']))
+    return ids
+
+
+def declared_plugin_ids(contracts):
+    ids = set(LIFECYCLE_PLUGINS)
+    for _, oracle in contracts.values():
+        for model in oracle['models'].values():
+            ids.update(section_plugin_ids(model['sections']))
+    return sorted(ids)
+
+
+def reject_unrelated_managed_plugins(paths, contracts, project=None):
+    forbidden = UNRELATED_MANAGED_PLUGINS - ({'flyway-maven-plugin'} if project == 'aquifer' else set())
+    allowed = required_paths(contracts)
+    for path in paths:
+        parts = Path(path).parts
+        if len(parts) >= 4 and parts[-3] in forbidden and path.endswith('.jar'):
+            if path not in allowed:
+                raise ValueError('Unexpected unrelated managed plugin: ' + path)
+
+
+def run_maven(folder, repository, profiles, offline, dependency_version, plugin_ids):
+    # Resolve all dependency scopes and only explicitly declared or lifecycle
+    # plugins. go-offline would resolve unrelated inherited pluginManagement.
+    # Separate profiles retain distinct versions; seeds exercise runtime goals.
     variants = [[]] + [[p] for p in profiles]
     if len(profiles) > 1:
         variants.append(profiles)
@@ -262,8 +298,11 @@ def run_maven(folder, repository, profiles, offline, dependency_version):
             command.append('-o')
         if active:
             command.append('-P' + ','.join(active))
-        command.append(f'org.apache.maven.plugins:maven-dependency-plugin:{dependency_version}:go-offline')
-        subprocess.run(command, cwd=folder, check=True)
+        dependency = f'org.apache.maven.plugins:maven-dependency-plugin:{dependency_version}'
+        subprocess.run([*command, dependency + ':resolve', '-DincludeScope=test'],
+                       cwd=folder, check=True)
+        subprocess.run([*command, dependency + ':resolve-plugins',
+                        '-DincludeArtifactIds=' + ','.join(plugin_ids)], cwd=folder, check=True)
 
 
 def run_inherited_seeds(root, project, contracts, repository, folder, offline):
@@ -287,8 +326,12 @@ def resolve_shared(root, project, repository, folder, offline=False):
     contracts = selected_contracts(root, project)
     profiles = write_reactor(folder, contracts)
     dependency = load_catalog(root / 'bases')['ci-common']['dependency']
-    run_maven(folder, repository, profiles, offline, dependency)
+    run_maven(folder, repository, profiles, offline, dependency, declared_plugin_ids(contracts))
     run_inherited_seeds(root, project, contracts, repository, folder, offline)
+    if not offline:
+        # Before the consumer adds its own artifacts, enforce the shared boundary.
+        paths = (p.relative_to(repository).as_posix() for p in repository.rglob('*.jar'))
+        reject_unrelated_managed_plugins(paths, contracts)
     return contracts
 
 
@@ -296,6 +339,10 @@ def verify_archive(root, project, archive, scratch):
     contracts = selected_contracts(root, project)
     inventory = artifact_inventory(archive)
     count = verify_inventory(inventory, contracts)
+    # Preserve the original project-specific anti-pollution gates on the exact
+    # outgoing bytes, permitting only exact canonical shared requirements.
+    if project in ('aquifer', 'github', 'security'):
+        reject_unrelated_managed_plugins(inventory, contracts, project)
     print(f'Canonical source oracle: {count} required artifact files present', flush=True)
     scratch.mkdir(parents=True, exist_ok=False)
     with tarfile.open(archive, 'r:gz') as tar:

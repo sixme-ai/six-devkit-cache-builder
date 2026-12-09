@@ -13,9 +13,9 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from bundle_inventory import artifact_inventory
-from shared_contracts import (aliases_from_projection, load_contract, registry,
-                              required_paths, selected_bases, selected_contracts,
-                              verify_inventory, write_reactor)
+from shared_contracts import (aliases_from_projection, declared_plugin_ids, load_contract,
+                              registry, reject_unrelated_managed_plugins, required_paths,
+                              selected_bases, selected_contracts, verify_inventory, write_reactor)
 from source_contract import export_models, read_source
 from source_oracle import exact_artifacts, original_records
 
@@ -36,6 +36,23 @@ class CanonicalContractsTest(unittest.TestCase):
         self.assertEqual(selected_bases(doc, 'ci-common'), ['ci-common'])
         self.assertEqual(selected_bases(doc, 'common'), ['ci-common', 'common'])
         self.assertEqual(selected_bases(doc, 'security'), ['ci-common', 'security'])
+
+    def test_only_declared_and_lifecycle_plugin_ids_are_resolved(self):
+        contracts = selected_contracts(ROOT, 'aquifer')
+        ids = declared_plugin_ids(contracts)
+        self.assertIn('jacoco-maven-plugin', ids)
+        self.assertIn('build-helper-maven-plugin', ids)
+        self.assertIn('maven-javadoc-plugin', ids)
+        self.assertNotIn('kotlin-maven-plugin', ids)
+        self.assertNotIn('hibernate-maven-plugin', ids)
+        self.assertNotIn('flyway-maven-plugin', ids)
+        kotlin = 'org/jetbrains/kotlin/kotlin-maven-plugin/2.4.21/kotlin-maven-plugin-2.4.21.jar'
+        with self.assertRaisesRegex(ValueError, 'Unexpected unrelated managed plugin'):
+            reject_unrelated_managed_plugins([kotlin], contracts)
+        flyway = 'org/flywaydb/flyway-maven-plugin/13.13.0/flyway-maven-plugin-13.13.0.jar'
+        reject_unrelated_managed_plugins([flyway], contracts, 'aquifer')
+        with self.assertRaisesRegex(ValueError, 'Unexpected unrelated managed plugin'):
+            reject_unrelated_managed_plugins([flyway], contracts, 'github')
 
     def test_source_oracle_rejects_mutated_projection(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,7 +118,9 @@ class CanonicalContractsTest(unittest.TestCase):
               <artifactId>fourth</artifactId><version>1.0.0</version>
               <dependencies><dependency><groupId>org.apache.maven</groupId>
               <artifactId>maven-model</artifactId><version>3.10.2</version>
-              </dependency></dependencies></project>''')
+              </dependency></dependencies><build><plugins><plugin>
+              <groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-maven-plugin</artifactId>
+              <version>2.4.21</version></plugin></plugins></build></project>''')
             subprocess.run(['git', 'init', '-q', str(source)], check=True)
             subprocess.run(['git', '-C', str(source), 'add', 'pom.xml'], check=True)
             subprocess.run(['git', '-C', str(source), '-c', 'user.name=Fixture',
@@ -126,7 +145,13 @@ class CanonicalContractsTest(unittest.TestCase):
                 self.assertIn('fourth', contracts)
                 self.assertIn('org/apache/maven/maven-model/3.10.2/maven-model-3.10.2.jar',
                               required_paths(contracts))
-            write_reactor(root / 'reactor', selected_contracts(root, 'chess'))
+            contracts = selected_contracts(root, 'chess')
+            self.assertIn('kotlin-maven-plugin', declared_plugin_ids(contracts))
+            kotlin = 'org/jetbrains/kotlin/kotlin-maven-plugin/2.4.21/kotlin-maven-plugin-2.4.21.jar'
+            reject_unrelated_managed_plugins([kotlin], contracts)
+            with self.assertRaisesRegex(ValueError, 'Unexpected unrelated managed plugin'):
+                reject_unrelated_managed_plugins([kotlin.replace('2.4.21', '2.4.20')], contracts)
+            write_reactor(root / 'reactor', contracts)
             self.assertEqual(len(list((root / 'reactor/fourth').glob('*/pom.xml'))), 1)
 
 
