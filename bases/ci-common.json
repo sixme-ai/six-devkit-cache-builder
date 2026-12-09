@@ -17,7 +17,6 @@
   "enforcer": "3.7.0",
   "help": "3.6.0",
   "jacoco-compat": "0.8.15",
-  "javadoc": "@{common.javadoc}",
   "junit-compat": "6.1.2",
   "maven-distribution-sha256": "8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249",
   "test-plugin-compat": "3.6.0",

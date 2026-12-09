@@ -109,6 +109,19 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def validate_base_references(root, project, used, imports):
+    from shared_contracts import registry, selected_bases
+    if not (root / 'contracts/registry.json').is_file():
+        return
+    document = registry(root)
+    selected = set(selected_bases(document, project))
+    referenced = {reference.split('.', 1)[0] for reference in used}
+    referenced.update(pathlib.PurePosixPath(source).parts[0] for source in imports)
+    unexpected = (referenced & document['bases'].keys()) - selected
+    if unexpected:
+        raise ValueError(f'{project}: undeclared shared base reference: {sorted(unexpected)}')
+
+
 def materialize(root, project, output):
     spec = project_sources(root, project)
     catalog = load_catalog(root / 'bases')
@@ -132,6 +145,7 @@ def materialize(root, project, output):
         if dst.suffix == '.sh':
             dst.chmod(0o755)
         provenance[str(src.relative_to(root))] = sha256(content.encode('utf-8'))
+    validate_base_references(root, project, used, spec.get('imports', {}).values())
     resolved = {key: expand('@{' + key + '}', catalog) for key in sorted(used)}
     provenance['selected_declarations_sha256'] = sha256(
         json.dumps(resolved, sort_keys=True, separators=(',', ':')).encode('utf-8'))

@@ -114,6 +114,8 @@ def verify_manifest(root, project, archive, commit, require_reuse=False):
         raise ValueError('manifest inventory differs from outgoing archive')
     if not re.fullmatch(r'[0-9]+', fields.get('generation_elapsed_seconds', '')):
         raise ValueError('invalid generation duration')
+    if fields.get('offline_extracted_bundle_verification') != 'PASS':
+        raise ValueError('missing successful extracted consumer offline verification')
     verify_canonical_receipt(root, project, artifacts, json_field(fields, 'canonical_contract'))
     verify_model_receipt(root, project, json_field(fields, 'model_provenance'))
     warm = json_field(fields, 'resolution_transport')

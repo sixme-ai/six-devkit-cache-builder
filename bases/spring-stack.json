@@ -12,7 +12,7 @@
   "dependency-spring-ai-starter-mcp-server-webmvc-managed": "<dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-mcp-server-webmvc</artifactId></dependency>",
   "dependency-spring-boot-starter-test-managed-test": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>",
   "dependency-spring-boot-starter-webmvc-managed": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>",
-  "mcp-sdk": "@{common.mcp-sdk}",
+  "mcp-sdk": "@{security.mcp-sdk}",
   "mcp-sdk-compat": "2.1.0",
   "spring-ai": "@{security.spring-ai}",
   "spring-ai-compat": "2.0.1"

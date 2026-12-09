@@ -164,6 +164,8 @@ class CanonicalContractsTest(unittest.TestCase):
                 self.assertIn('fourth', contracts)
                 self.assertIn('org/apache/maven/maven-model/3.10.2/maven-model-3.10.2.jar',
                               required_paths(contracts))
+            for project in ('ci-common', 'common', 'security'):
+                self.assertNotIn('fourth', selected_contracts(root, project))
             contracts = selected_contracts(root, 'chess')
             self.assertIn('kotlin-maven-plugin', declared_plugin_ids(contracts))
             kotlin = 'org/jetbrains/kotlin/kotlin-maven-plugin/2.4.21/kotlin-maven-plugin-2.4.21.jar'

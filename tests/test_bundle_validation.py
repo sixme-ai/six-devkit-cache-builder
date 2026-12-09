@@ -146,6 +146,7 @@ class ManifestValidationTest(unittest.TestCase):
         materialize(ROOT, self.project, self.folder / 'model')
         self.fields = {'source_commit': COMMIT, 'bundle_project': self.project,
                        'bundle_archive_sha256': self.digest, 'generation_elapsed_seconds': '5',
+                       'offline_extracted_bundle_verification': 'PASS',
                        'resolution_inventory_sha256': inventory_digest(artifacts),
                        'resolution_artifact_files': str(len(artifacts)),
                        'canonical_contract': json.dumps({'bases': {name: {'source': oracle['source'],
@@ -192,6 +193,18 @@ class ManifestValidationTest(unittest.TestCase):
             stream.write(f'artifact_sha256={digest} {name}\n')
         with self.assertRaisesRegex(ValueError, 'duplicate'):
             self.verify()
+
+    def test_consumer_offline_receipt_is_mandatory(self):
+        for status in (None, 'FAIL', 'NOT_RUN'):
+            with self.subTest(status=status):
+                fields = dict(self.fields)
+                if status is None:
+                    fields.pop('offline_extracted_bundle_verification')
+                else:
+                    fields['offline_extracted_bundle_verification'] = status
+                self.write_manifest(fields)
+                with self.assertRaisesRegex(ValueError, 'consumer offline verification'):
+                    self.verify()
 
     def test_archive_checksum_and_required_reuse(self):
         self.write_manifest(self.fields)

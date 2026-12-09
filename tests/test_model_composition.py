@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 
@@ -72,10 +73,33 @@ class RepositoryModelsTest(unittest.TestCase):
         self.catalog['common']['mcp-sdk'] = '999.0.0'
         after = {p: self.project_text(p, self.catalog) for p in before}
         self.assertEqual({p for p in before if before[p] != after[p]},
-                         {'aquifer', 'common', 'github', 'security'})
+                         {'common'})
         for p in ('github', 'security'):
             historical = f'pom-{p}-historical.xml'
             self.assertEqual(before[p][historical], after[p][historical])
+
+    def test_security_uses_its_own_canonical_mcp_version(self):
+        before = self.project_text('security', self.catalog)
+        self.catalog['common']['mcp-sdk'] = '999.0.0'
+        self.assertEqual(before, self.project_text('security', self.catalog))
+        self.catalog['security']['mcp-sdk'] = '999.0.1'
+        after = self.project_text('security', self.catalog)
+        self.assertIn('999.0.1', after['pom-six-security.xml'])
+        self.assertEqual(before['pom-security-historical.xml'],
+                         after['pom-security-historical.xml'])
+        self.assertNotIn('999.0.1', self.project_text('common', self.catalog)['mcp/pom.xml'])
+
+    def test_rejects_indirect_reference_to_uninherited_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for folder in ('bases', 'contracts', 'models'):
+                shutil.copytree(ROOT / folder, root / folder)
+            catalog_path = root / 'bases/spring-stack.json'
+            catalog = json.loads(catalog_path.read_text())
+            catalog['mcp-sdk'] = '@{common.mcp-sdk}'
+            catalog_path.write_text(json.dumps(catalog))
+            with self.assertRaisesRegex(ValueError, 'undeclared shared base reference'):
+                self.composer.materialize(root, 'security', root / 'out')
 
     def test_base_graph_cycle_even_with_distinct_keys(self):
         catalog = {'a': {'x': '@{b.y}', 'z': '2'}, 'b': {'y': '1', 'w': '@{a.z}'}}
