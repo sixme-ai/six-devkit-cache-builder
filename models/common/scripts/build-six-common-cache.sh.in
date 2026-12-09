@@ -98,15 +98,20 @@ verify_reactor() {
   test -s ci-support/target/failsafe-reports/TEST-dev.offline.cache.ProbeIT.xml
   test -s ci-support/target/site/jacoco/jacoco.xml
 }
-verify_reactor "$REPO"
-if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
-# All synthetic reactor products stay out of the public dependency distribution.
-rm -rf "$REPO/dev/offline/cache"
-find "$REPO" -type f -name '*.lastUpdated' -delete
-test ! -e "$REPO/ai/sixme"
 BUNDLE="$DIST/six-common-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$(dirname "$REPO")" maven-repository
-(cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+if [[ "${DEVKIT_VERIFY_EXISTING_ARCHIVE:-0}" != 1 ]]; then
+  verify_reactor "$REPO"
+  if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+  # All synthetic reactor products stay out of the public dependency distribution.
+  rm -rf "$REPO/dev/offline/cache"
+  find "$REPO" -type f -name '*.lastUpdated' -delete
+  test ! -e "$REPO/ai/sixme"
+  tar -czf "$BUNDLE" -C "$(dirname "$REPO")" maven-repository
+  (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+  if [[ "${DEVKIT_DEFER_OFFLINE_VERIFY:-0}" == 1 ]]; then exit 0; fi
+else
+  [[ "${DEVKIT_SEED_ONLY:-0}" != 1 ]]
+fi
 mkdir "$BASE/extracted"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$BASE/extracted"

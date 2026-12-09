@@ -134,7 +134,9 @@ jobs:
                      for path in sys.argv[1:]
                      for line in Path(path).read_text().splitlines()
                      if line.startswith('resolution_transport=')]
-          changed = any(m.get('artifact_misses', 0) or m.get('corrupt_entries', 0) for m in metrics)
+          recipe_written = any('resolution_recipe_written=true' in Path(path).read_text().splitlines()
+                               for path in sys.argv[1:])
+          changed = recipe_written or any(m.get('artifact_misses', 0) or m.get('corrupt_entries', 0) for m in metrics)
           print('cache_changed=' + str(changed).lower())
           PY
       - name: Save verified public immutable artifact cache

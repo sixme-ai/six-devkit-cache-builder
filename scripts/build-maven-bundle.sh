@@ -50,14 +50,35 @@ XML
 printf '%s\n' '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"/>' > "$STAGE/global-settings.xml"
 export MAVEN_ARGS="-C -s $STAGE/public-settings.xml -gs $STAGE/global-settings.xml"
 started="$(date +%s)"
-unset DEVKIT_SEED_ONLY
+unset DEVKIT_SEED_ONLY DEVKIT_DEFER_OFFLINE_VERIFY DEVKIT_VERIFY_EXISTING_ARCHIVE
 export DEVKIT_BUNDLE_REPOSITORY="$STAGE/maven-repository"
 mkdir -p "$DEVKIT_BUNDLE_REPOSITORY"
-# Source-projected bases and inherited lifecycle probes resolve into the same
-# new repository as the consumer. Never depend on another project's ZIP.
-python3 "$ROOT/scripts/shared_contracts.py" resolve "$PROJECT" \
-  "$DEVKIT_BUNDLE_REPOSITORY" "$STAGE/shared-online"
-bash "$STAGE/$BUILD_SCRIPT"
+source_commit="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
+recipe="$PATH_CACHE/entries/.recipes/$PROJECT-$source_commit.json"
+generation_mode=full-resolution
+if [[ "$PROJECT" == common && -f "$recipe" ]]; then
+  if python3 "$ROOT/scripts/cache_recipe.py" restore "$recipe" "$PROJECT" "$source_commit" \
+    "$DEVKIT_BUNDLE_REPOSITORY" --base-url "$MAVEN_REPO_CENTRAL"; then
+    generation_mode=restored-closure
+    mkdir -p "$STAGE/dist"
+    tar -czf "$STAGE/dist/$ARCHIVE" -C "$STAGE" maven-repository
+    (cd "$STAGE/dist" && sha256sum "$ARCHIVE" > "$ARCHIVE.sha256")
+  else
+    status=$?
+    [[ "$status" == 3 ]] || exit "$status"
+  fi
+fi
+if [[ "$generation_mode" == full-resolution ]]; then
+  # Resolve selected source models and inherited probes in a new repository.
+  python3 "$ROOT/scripts/shared_contracts.py" resolve "$PROJECT" \
+    "$DEVKIT_BUNDLE_REPOSITORY" "$STAGE/shared-online"
+  if [[ "$PROJECT" == common ]]; then
+    DEVKIT_DEFER_OFFLINE_VERIFY=1 bash "$STAGE/$BUILD_SCRIPT"
+  else
+    bash "$STAGE/$BUILD_SCRIPT"
+  fi
+fi
+echo "Generation mode: $generation_mode; archive prepared in $(( $(date +%s) - started )) s"
 # Stop the transport before proving the outgoing bytes offline. The canonical
 # oracle is independently extracted from pinned source, not the generated seed.
 stop_proxy
@@ -69,14 +90,33 @@ if metrics['repeated_completed_artifact_downloads'] or metrics['max_completed_do
 print('Unique completed artifact downloads:', metrics['unique_artifacts_downloaded'])
 PYTRANSPORT
 (cd "$STAGE/dist" && sha256sum -c "$ARCHIVE.sha256")
+if [[ "$PROJECT" == common ]]; then
+  # The two proofs independently extract the exact outgoing archive; neither
+  # process writes to the other repository or uses the stopped transport.
+  proof_started="$(date +%s)"
+  ( set -e; DEVKIT_VERIFY_EXISTING_ARCHIVE=1 bash "$STAGE/$BUILD_SCRIPT";
+    echo "Consumer offline archive verification: PASS in $(( $(date +%s) - proof_started )) s" ) &
+  consumer_pid=$!
+  ( set -e; python3 "$ROOT/scripts/shared_contracts.py" verify "$PROJECT" \
+      "$STAGE/dist/$ARCHIVE" "$STAGE/shared-extracted";
+    echo "Canonical offline archive verification: PASS in $(( $(date +%s) - proof_started )) s" ) &
+  canonical_pid=$!
+  consumer_status=0; canonical_status=0
+  wait "$consumer_pid" || consumer_status=$?
+  wait "$canonical_pid" || canonical_status=$?
+  if (( consumer_status != 0 || canonical_status != 0 )); then
+    echo "Offline verification failed: consumer=$consumer_status canonical=$canonical_status" >&2
+    exit 1
+  fi
+else
+  python3 "$ROOT/scripts/shared_contracts.py" verify "$PROJECT" \
+    "$STAGE/dist/$ARCHIVE" "$STAGE/shared-extracted"
+fi
 test -s "$STAGE/dist/manifest.txt"
-python3 "$ROOT/scripts/shared_contracts.py" verify "$PROJECT" \
-  "$STAGE/dist/$ARCHIVE" "$STAGE/shared-extracted"
 python3 - "$STAGE/shared-extracted/canonical-verification.json" >> "$STAGE/dist/manifest.txt" <<'PYVERIFY'
 import json, sys
 print('canonical_contract=' + json.dumps(json.load(open(sys.argv[1])), sort_keys=True, separators=(',', ':')))
 PYVERIFY
-source_commit="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 archive_digest="$(sha256sum "$STAGE/dist/$ARCHIVE" | cut -d' ' -f1)"
 printf 'bundle_project=%s\nbundle_archive_sha256=%s\nsource_commit=%s\ngeneration_elapsed_seconds=%s\n' "$PROJECT" "$archive_digest" "$source_commit" \
   "$(( $(date +%s) - started ))" >> "$STAGE/dist/manifest.txt"
@@ -87,7 +127,16 @@ for key, path in [('model_provenance', sys.argv[1]), ('resolution_transport', sy
                                  sort_keys=True, separators=(',', ':')))
 PY
 python3 "$ROOT/scripts/bundle_inventory.py" "$STAGE/dist/$ARCHIVE" --transport "$STAGE/transport.json" >> "$STAGE/dist/manifest.txt"
+printf 'resolution_generation_mode=%s\n' "$generation_mode" >> "$STAGE/dist/manifest.txt"
 python3 "$ROOT/scripts/validate_bundle.py" "$PROJECT" "$STAGE/dist/$ARCHIVE" "$source_commit"
+if [[ "$PROJECT" == common && "$generation_mode" == full-resolution ]]; then
+  if python3 "$ROOT/scripts/cache_recipe.py" capture "$recipe" "$PROJECT" "$source_commit" "$STAGE/dist/$ARCHIVE"; then
+    printf 'resolution_recipe_written=true\n' >> "$STAGE/dist/manifest.txt"
+  else
+    status=$?
+    [[ "$status" == 3 ]] || exit "$status"
+  fi
+fi
 mkdir -p "$ROOT/dist"
 for file in "$ARCHIVE" "$ARCHIVE.sha256" manifest.txt; do
   cp "$STAGE/dist/$file" "$ROOT/dist/$file"
