@@ -6,24 +6,6 @@ on:
         description: Generate twice and verify zero repeated artifact downloads
         type: boolean
         default: false
-  push:
-    branches: [main, agente/andreia]
-    paths:
-      - '.github/workflows/build-six-ci-common-quality.yml'
-      - '.github/workflows/build-public-maven-bundle.yml'
-      - 'scripts/build-six-ci-quality-cache.sh'
-      - 'scripts/build-maven-bundle.sh'
-      - 'scripts/compose_models.py'
-      - 'models/**'
-      - 'contracts/**'
-      - 'bases/**'
-      - 'scripts/shared_contracts.py'
-      - 'scripts/source_contract.py'
-      - 'scripts/source_oracle.py'
-      - 'scripts/central_cache.py'
-      - 'scripts/bundle_inventory.py'
-      - 'scripts/verify_cache_reuse.py'
-      - 'tests/**'
 permissions:
   contents: read
 jobs:

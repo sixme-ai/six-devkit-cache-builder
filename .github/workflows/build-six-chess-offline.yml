@@ -6,25 +6,6 @@ on:
         description: Generate twice and verify zero repeated artifact downloads
         type: boolean
         default: false
-  push:
-    branches: [main, agente/andreia]
-    paths:
-      - '.github/workflows/build-six-chess-offline.yml'
-      - '.github/workflows/build-public-maven-bundle.yml'
-      - 'scripts/build-six-chess-cache.sh'
-      - 'scripts/build-maven-bundle.sh'
-      - 'scripts/compose_models.py'
-      - 'models/**'
-      - 'contracts/**'
-      - 'bases/**'
-      - 'scripts/shared_contracts.py'
-      - 'scripts/source_contract.py'
-      - 'scripts/source_oracle.py'
-      - 'scripts/central_cache.py'
-      - 'scripts/bundle_inventory.py'
-      - 'scripts/verify_cache_reuse.py'
-      - 'tests/**'
-      - '.github/workflows/publish-public-maven-bundle.yml'
 permissions:
   contents: read
 jobs:
