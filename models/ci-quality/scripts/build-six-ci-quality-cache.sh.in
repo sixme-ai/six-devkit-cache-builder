@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+java -version 2>&1 | grep -Eq 'version "25([.+-]|\")'
+mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}'
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+REPO="$TMP/maven-repository"
+PROJECT="$TMP/synthetic"
+mkdir -p "$REPO" "$PROJECT/src/main/java/dev/offline" "$PROJECT/src/test/java/dev/offline" dist
+cp pom-six-ci-common-quality.xml "$PROJECT/pom.xml"
+cat > "$PROJECT/src/main/java/dev/offline/Probe.java" <<'JAVA'
+package dev.offline;
+public final class Probe {
+    private Probe() {}
+    public static int add(final int a, final int b) { return a + b; }
+}
+JAVA
+cat > "$PROJECT/src/test/java/dev/offline/ProbeTest.java" <<'JAVA'
+package dev.offline;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class ProbeTest {
+    @Test void checkAdd() { assertEquals(3, Probe.add(1, 2)); }
+}
+JAVA
+cd "$PROJECT"
+mvn -B -ntp -U "-Dmaven.repo.local=$REPO" org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:go-offline
+mvn -B -ntp "-Dmaven.repo.local=$REPO" clean verify
+mvn -B -ntp -o "-Dmaven.repo.local=$REPO" clean verify
+test -s "$PROJECT/target/surefire-reports/TEST-dev.offline.ProbeTest.xml"
+test -s "$PROJECT/target/site/jacoco/jacoco.xml"
+for item in \
+  org/apache/maven/plugins/maven-checkstyle-plugin/@{ci-common.checkstyle-plugin}/maven-checkstyle-plugin-@{ci-common.checkstyle-plugin}.jar \
+  org/apache/maven/plugins/maven-pmd-plugin/@{ci-common.pmd}/maven-pmd-plugin-@{ci-common.pmd}.jar \
+  com/github/spotbugs/spotbugs-maven-plugin/@{ci-common.spotbugs}/spotbugs-maven-plugin-@{ci-common.spotbugs}.jar \
+  org/jacoco/jacoco-maven-plugin/@{ci-common.jacoco}/jacoco-maven-plugin-@{ci-common.jacoco}.jar \
+  org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar; do
+    test -s "$REPO/$item"
+done
+find "$REPO" -type f -name '*.lastUpdated' -delete
+tar -czf "$ROOT/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP" maven-repository
+(cd "$ROOT/dist" && sha256sum six-ci-common-quality-offline.tar.gz > six-ci-common-quality-offline.tar.gz.sha256)
+mkdir -p "$TMP/extracted"
+tar -xzf "$ROOT/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP/extracted"
+mvn -B -ntp -o "-Dmaven.repo.local=$TMP/extracted/maven-repository" clean verify
+test -s "$PROJECT/target/surefire-reports/TEST-dev.offline.ProbeTest.xml"
+test -s "$PROJECT/target/site/jacoco/jacoco.xml"
+printf 'public-only=true\njava=25\nmaven=@{ci-common.maven}\noffline-verify=pass\n' > "$ROOT/dist/manifest.txt"

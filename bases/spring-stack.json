@@ -1,0 +1,19 @@
+{
+  "boot": "4.2.0",
+  "boot-compat": "4.1.1",
+  "dependency-mcp-bom-mcp-sdk-compat-import": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp-bom</artifactId><version>@{spring-stack.mcp-sdk-compat}</version><type>pom</type><scope>import</scope></dependency>",
+  "dependency-mcp-bom-mcp-sdk-import": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp-bom</artifactId><version>@{spring-stack.mcp-sdk}</version><type>pom</type><scope>import</scope></dependency>",
+  "dependency-mcp-bom-property-mcp-sdk-version-import": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp-bom</artifactId><version>${mcp.sdk.version}</version><type>pom</type><scope>import</scope></dependency>",
+  "dependency-mcp-managed": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp</artifactId></dependency>",
+  "dependency-mcp-spring-webmvc-managed": "<dependency><groupId>org.springframework.ai</groupId><artifactId>mcp-spring-webmvc</artifactId></dependency>",
+  "dependency-spring-ai-bom-spring-ai-compat-import": "<dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-bom</artifactId><version>@{spring-stack.spring-ai-compat}</version><type>pom</type><scope>import</scope></dependency>",
+  "dependency-spring-ai-bom-spring-ai-import": "<dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-bom</artifactId><version>@{spring-stack.spring-ai}</version><type>pom</type><scope>import</scope></dependency>",
+  "dependency-spring-ai-mcp-managed": "<dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-mcp</artifactId></dependency>",
+  "dependency-spring-ai-starter-mcp-server-webmvc-managed": "<dependency><groupId>org.springframework.ai</groupId><artifactId>spring-ai-starter-mcp-server-webmvc</artifactId></dependency>",
+  "dependency-spring-boot-starter-test-managed-test": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>",
+  "dependency-spring-boot-starter-webmvc-managed": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>",
+  "mcp-sdk": "@{common.mcp-sdk}",
+  "mcp-sdk-compat": "2.1.0",
+  "spring-ai": "2.1.0",
+  "spring-ai-compat": "2.0.1"
+}

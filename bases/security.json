@@ -1,0 +1,19 @@
+{
+  "build-helper": "3.8.0",
+  "commons-codec": "1.23.0",
+  "commons-codec-compat": "1.17.1",
+  "commons-compress": "1.28.0",
+  "commons-compress-compat": "1.27.1",
+  "commons-lang3": "3.22.0",
+  "commons-lang3-compat": "3.16.0",
+  "dependency-commons-codec-commons-codec": "<dependency><groupId>commons-codec</groupId><artifactId>commons-codec</artifactId><version>@{security.commons-codec}</version></dependency>",
+  "dependency-commons-codec-commons-codec-compat": "<dependency><groupId>commons-codec</groupId><artifactId>commons-codec</artifactId><version>@{security.commons-codec-compat}</version></dependency>",
+  "dependency-commons-compress-commons-compress": "<dependency><groupId>org.apache.commons</groupId><artifactId>commons-compress</artifactId><version>@{security.commons-compress}</version></dependency>",
+  "dependency-commons-compress-commons-compress-compat": "<dependency><groupId>org.apache.commons</groupId><artifactId>commons-compress</artifactId><version>@{security.commons-compress-compat}</version></dependency>",
+  "dependency-commons-lang3-commons-lang3": "<dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId><version>@{security.commons-lang3}</version></dependency>",
+  "dependency-commons-lang3-commons-lang3-compat": "<dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId><version>@{security.commons-lang3-compat}</version></dependency>",
+  "dependency-spring-boot-starter-oauth2-client-managed": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-oauth2-client</artifactId></dependency>",
+  "dependency-spring-boot-starter-oauth2-resource-server-managed": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-oauth2-resource-server</artifactId></dependency>",
+  "dependency-spring-boot-starter-security-managed": "<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>",
+  "dependency-spring-security-oauth2-jose-managed": "<dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-oauth2-jose</artifactId></dependency>"
+}

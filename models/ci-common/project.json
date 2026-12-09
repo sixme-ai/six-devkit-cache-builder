@@ -1,0 +1,11 @@
+{
+  "archive": "six-ci-common-maven-repository-offline.tar.gz",
+  "artifact": "six-ci-common-maven-offline",
+  "files": [
+    "pom-six-ci-common.xml",
+    "scripts/build-six-ci-common-cache.sh"
+  ],
+  "release_tag": "offline-ci-common",
+  "release_title": "CI Common Maven offline",
+  "script": "scripts/build-six-ci-common-cache.sh"
+}

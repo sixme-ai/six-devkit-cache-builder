@@ -1,0 +1,11 @@
+{
+  "archive": "agent-invoker-maven-repository-offline.tar.gz",
+  "artifact": "agent-invoker-maven-offline",
+  "files": [
+    "pom-agent-invoker.xml",
+    "scripts/build-agent-invoker-cache.sh"
+  ],
+  "release_tag": "offline-agent-invoker",
+  "release_title": "Agent Invoker Maven offline",
+  "script": "scripts/build-agent-invoker-cache.sh"
+}

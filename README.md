@@ -1,43 +1,33 @@
 # Six DevKit — public Maven offline dependency builder
 
-Public build-only repository. The Maven workflows contain **public coordinates, versions and synthetic JUnit tests**; the separate Pocket ID workflow bundles its **public upstream open-source binary**. No private project checkout, application source, business rules, credentials, internal API schemas or project secrets.
+Public build-only repository. It contains public Maven coordinates, versions and synthetic tests, not private application source, POMs, credentials or internal repositories. Pocket ID and the DevKit toolchain remain independent of Maven dependency generation.
 
-## Independent GitHub Actions
+## Shared declarations and independent bundles
 
-| Project | Workflow (Actions → Run workflow) | Public manifest | Build script | Artifact |
-| --- | --- | --- | --- | --- |
-| Aquifer | `Build Aquifer Maven offline dependency bundle` | `pom.xml` | `scripts/build-cache.sh` | `six-aquifer-maven-offline` |
-| GitHub MCP | `Build GitHub MCP Maven offline dependency bundle` | `pom-six-github.xml` | `scripts/build-six-github-cache.sh` | `six-github-maven-offline` |
-| Chess | `Build Chess Maven offline dependency bundle` | `pom-six-chess.xml` | `scripts/build-six-chess-cache.sh` | `six-chess-maven-offline` |
-| Security | `Build Six Security public Maven dependencies` | `pom-six-security.xml` | `scripts/build-six-security-cache.sh` | `six-security-maven-offline` |
-| Invoker | `Build Agent Invoker public Maven offline dependencies` | `pom-agent-invoker.xml` | `scripts/build-agent-invoker-cache.sh` | `agent-invoker-maven-offline` |
+The canonical public declarations live in `bases/`: `common.json`, `security.json`, `ci-common.json` and the shared public Spring stack. CI Common supplies the toolchain and shared CI plugins, including those used by Common. Project-specific model templates live in `models/<project>/`; references select only the relevant declarations and historical versions. The composer rejects unknown references and cycles. It generates ordinary Maven POMs and scripts; Maven alone resolves dependency graphs, parents, BOMs, exclusions and plugins. No project workflow calls another project workflow or consumes another project's ZIP.
 
-**Self-sufficiency invariant:** every project's seed must include **its full own dependency and plugin graph, even if the same artifacts appear in the other bundles**. Repeated dependencies are deliberately shipped again in each ZIP; no cross-bundle deduplication or installation order is allowed. For Spring-based seeds, resolve project dependencies with `dependency:resolve` and resolve only explicitly allowlisted lifecycle, quality and project-specific plugins; never resolve every inherited managed plugin. Fail before packaging if an unrelated managed plugin JAR is present, log the largest JAR groups, and record artifact counts and bytes in the manifest. The build extracts the finished tarball into a fresh repository and re-executes Maven `-o` from that extracted repository. The baseline is the project's actual POM, not the dependencies of another project. A public synthetic seed verifies only its declared coordinates; private-project build tests remain a separate requirement.
+| Project | Model | Build script under `scripts/` | Artifact |
+| --- | --- | --- | --- |
+| Common | `common` | `build-six-common-cache.sh` | `six-common-maven-offline` |
+| Security | `security` | `build-six-security-cache.sh` | `six-security-maven-offline` |
+| CI Common | `ci-common` | `build-six-ci-common-cache.sh` | `six-ci-common-maven-offline` |
+| CI Quality | `ci-quality` | `build-six-ci-quality-cache.sh` | `six-ci-common-quality-offline` |
+| Aquifer | `aquifer` | `build-cache.sh` | `six-aquifer-maven-offline` |
+| GitHub MCP | `github` | `build-six-github-cache.sh` | `six-github-maven-offline` |
+| Chess | `chess` | `build-six-chess-cache.sh` | `six-chess-maven-offline` |
+| Invoker | `agent-invoker` | `build-agent-invoker-cache.sh` | `agent-invoker-maven-offline` |
 
-Each workflow is **independent** and has its own `workflow_dispatch`, push-path filters, concurrency group, synthetic seed, Maven repository archive, SHA-256, manifest and artifact name. Updating one project's POM/script triggers **only its Action**. Updating the Aquifer workflow itself affects Aquifer only.
+The Common public seed is based on the recorded source revision `5495f2bcbfe87aa32ae3444d002b5164930d5cb7`; it is not proof of a published private Common artifact. Compatibility models retain their existing version sets. To inspect generated declarations, run `python3 scripts/compose_models.py <project> <empty-directory>`. Edit templates and canonical bases, not generated files.
 
-### Versions and scope
-
-- Toolchain: Java 25 LTS; Maven 3.10.2 for every active Maven seed. The older Maven container is only a bootstrap image, never the resolver for the outgoing cache.
-- Aquifer: Spring Boot 4.2.0 / Spring AI 2.1.0 / MCP SDK 2.2.0 / Flyway 13.13.0 / JUnit 6.1.3.
-- GitHub MCP: Spring Boot 4.2.0, Spring AI 2.1.0, MCP SDK 2.2.0, Spring MVC/Tomcat, Spring AI MCP SDK + explicit servlet library, Spring Security, OAuth2 Resource Server and JOSE/JWT; JUnit 6.1.3, JaCoCo 0.8.16, Checkstyle, PMD, SpotBugs. **No automatic `spring-ai-starter-mcp-server-webmvc` transport**. No Chess/PostgreSQL seed dependencies.
-- Security: Spring Boot 4.2.0, Spring AI 2.1.0, MCP Java SDK 2.2.0, JUnit 6.1.3, Commons Compress 1.28.0, Commons Codec 1.23.0, Commons Lang 3.22.0; Build Helper 3.8.0, Maven Compiler 3.16.0, Dependency 3.11.0, Install/Deploy 3.2.0, Surefire/Failsafe 3.6.1. The cache smoke test compiles a fixture source through Build Helper.
-- Invoker: Jackson Databind 2.23.0, JUnit 6.1.3, Java 25 compiler 3.16.0, Surefire/Failsafe 3.6.1, Maven lifecycle and public quality plugins. Its synthetic seed verifies the extracted standalone cache; the private CI Common plugin is not included.
-- Chess: all public dependencies from supported Chess POMs (sprint-3 and sprint-4): JUnit 6.1.3, Testcontainers PostgreSQL 2.0.5, PostgreSQL JDBC 42.7.14, Jackson Annotations 2.22 (test), compiler, resources 3.5.0, enforcer, Surefire/Failsafe. Artifacts repeated in other projects are still bundled independently here. **No Spring AI / OAuth / Aquifer dependencies** unless required by a Chess POM.
-
-- CI Common: Maven API/Core 3.10.2, JUnit/Launcher 6.1.3, Compiler 3.16.0, Surefire/Failsafe 3.6.1, Dependency 3.11.0, Install 3.2.0, JaCoCo 0.8.16 and Checkstyle 14.5.0.
+Each invocation builds in a new, empty Maven local repository. A separate read-through Central transport cache reuses verified immutable release artifacts across generations; it is not copied into the package. Missing artifacts are fetched from public Maven Central only, checked against the upstream SHA-1 and stored with a local SHA-256 integrity record. Metadata remains subject to upstream revalidation. Private and snapshot coordinates are rejected. Maven uses an isolated settings file with no credentials. Each finished repository is archived, extracted into a fresh directory and tested with Maven offline. The archive inventory records immutable artifacts; the manifest records source revision, selected model provenance, transport counts/bytes and generation time.
 
 ## Build and download
 
-Select the **project-specific workflow** in the Actions tab, click **Run workflow** on `main`, then download **that workflow run's artifact**. A push modifying that project's manifest/script also starts its Action. Artifacts are retained for 7 days.
+Use Java 25, Maven 3.10.2, Python 3 and the selected script above on Linux. Run `python3 -m unittest discover -s tests -v` with Maven on PATH for the composition and transport-cache tests. Run `bash scripts/build-maven-bundle.sh <project>` to generate the standalone bundle in `dist/`. Set `MAVEN_RESOLUTION_CACHE` to reuse a dedicated transport cache across local invocations (default `.build/central-cache`). A fresh cache is supported. Local generation needs access to Maven Central for misses and metadata.
 
-Each Maven dependency ZIP contains exactly one `maven-repository` tarball, its `.sha256`, and `manifest.txt`. The Maven executable distribution is separate; never include it in a dependency ZIP. Verify the SHA-256 before integrating into a local DevKit. No workflow checks out any private project or uploads secrets.
+Each Maven workflow calls the shared generation workflow with its project key. Changes to shared inputs trigger affected projects; changes to project-only inputs trigger that project. GitHub Actions restores a versioned transport-cache key and serializes generation on the same ref to avoid competing saves. Change the cache schema prefix to invalidate incompatible cache entries; individual corrupted entries are discarded and re-fetched. On the validation branch `agente/andreia`, or when `verify_reuse` is requested on dispatch, the workflow generates twice, compares the immutable inventories and verifies no repeated upstream artifact transfers. Metadata/checksum requests and the Actions cache download are separate costs; the reuse check does not assert zero network traffic.
 
-A green workflow proves only **public dependency resolution and synthetic online/offline smoke tests**. It does **not** prove that the real application builds, that OAuth authenticates, or that external provider/DB tests passed. Those must be run in the relevant private project and QA environment.
-
-### Current dependency baseline
-
-Active seeds target the current compatible version set only. No additional older Maven API, compiler or Surefire/Failsafe version is explicitly seeded for backward compatibility. Transitive dependencies required by upstream artifacts are preserved. `pom-six-github-compat.xml` is historical and is not built by any workflow.
+Actions artifacts retain the existing tarball, SHA-256 and `manifest.txt` contract (7-day retention). Release assets keep their existing names and are published only from `main`; CI Quality remains artifact-only. Verify the SHA-256 before installation. No bundle contains the Maven executable or depends on another project's package. Repeated artifacts across independently usable bundles are intentional. A green synthetic build does not prove a private application build or installation into the DevKit; those require separate validation.
 
 ## Optional offline Pocket ID for agent terminals
 

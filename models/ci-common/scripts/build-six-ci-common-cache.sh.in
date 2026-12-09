@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Independent public-only Maven dependency seed for CI Common.
+# Never checkout, read, or package a private repository.
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="$(mktemp -d)"
+trap 'rm -rf "$BASE"' EXIT
+REPOSITORY="$BASE/maven-repository"
+WORKSPACE="$BASE/seed"
+DIST="$ROOT/dist"
+mkdir -p "$REPOSITORY" "$WORKSPACE/src/main/java/dev/offline/cache" \
+  "$WORKSPACE/src/test/java/dev/offline/cache" "$DIST"
+
+java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || {
+  echo 'Java 25 required' >&2
+  exit 2
+}
+mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}' || {
+  echo 'Maven @{ci-common.maven} required' >&2
+  exit 2
+}
+
+cp "$ROOT/pom-six-ci-common.xml" "$WORKSPACE/pom.xml"
+cat > "$WORKSPACE/src/main/java/dev/offline/cache/PublicApiProbe.java" <<'JAVA'
+package dev.offline.cache;
+import org.apache.maven.project.MavenProject;
+import org.apache.maven.plugin.Mojo;
+import com.google.gson.Gson;
+import org.codehaus.plexus.util.StringUtils;
+public final class PublicApiProbe {
+  private PublicApiProbe() { }
+  public static String coreName() { return MavenProject.class.getSimpleName(); }
+  public static String pluginName() { return Mojo.class.getSimpleName(); }
+  public static String json() { return new Gson().toJson(StringUtils.trim(" ok ")); }
+}
+JAVA
+cat > "$WORKSPACE/src/test/java/dev/offline/cache/PublicApiProbeTest.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class PublicApiProbeTest {
+  @Test void loadsPublicMavenApis() {
+    assertEquals("MavenProject", PublicApiProbe.coreName());
+    assertEquals("Mojo", PublicApiProbe.pluginName());
+    assertEquals("\"ok\"", PublicApiProbe.json());
+    assertEquals("LauncherFactory", org.junit.platform.launcher.core.LauncherFactory.class.getSimpleName());
+  }
+}
+JAVA
+cat > "$WORKSPACE/src/test/java/dev/offline/cache/PublicApiProbeIT.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class PublicApiProbeIT {
+  @Test void integrationProbe() { assertEquals("\"ok\"", PublicApiProbe.json()); }
+}
+JAVA
+
+cd "$WORKSPACE"
+mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
+echo 'Resolve the complete public Maven @{ci-common.maven}/plugin graph'
+mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:go-offline
+mvn_seed org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:resolve-plugins
+mvn_seed clean verify
+mvn_seed install -DskipTests
+mvn_seed org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:effective-pom -Doutput="$BASE/effective-pom.xml"
+mvn_seed -o clean verify
+mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
+
+for artifact in maven-plugin-api maven-core; do
+  test -s "$REPOSITORY/org/apache/maven/$artifact/@{ci-common.maven}/$artifact-@{ci-common.maven}.jar" || {
+    echo "Missing org.apache.maven:$artifact:@{ci-common.maven}" >&2
+    exit 3
+  }
+done
+test -s "$REPOSITORY/org/apache/maven/maven/@{ci-common.maven}/maven-@{ci-common.maven}.pom" || {
+  echo 'Missing org.apache.maven:maven:@{ci-common.maven} parent POM' >&2
+  exit 3
+}
+while read -r artifact version; do
+  test -s "$REPOSITORY/org/apache/maven/plugins/$artifact/$version/$artifact-$version.jar" || {
+    echo "Missing Maven plugin $artifact:$version" >&2
+    exit 3
+  }
+done <<'PLUGINS'
+maven-compiler-plugin @{ci-common.compiler}
+maven-resources-plugin @{ci-common.resources}
+maven-jar-plugin @{ci-common.jar}
+maven-surefire-plugin @{ci-common.test-plugin}
+maven-install-plugin @{ci-common.install}
+maven-clean-plugin @{ci-common.clean}
+maven-dependency-plugin @{ci-common.dependency}
+PLUGINS
+
+while read -r group artifact version; do
+  path="$REPOSITORY/${group//./\/}/$artifact/$version/$artifact-$version"
+  test -s "$path.jar" && test -s "$path.pom" || {
+    echo "Missing required public artifact $group:$artifact:$version" >&2
+    exit 3
+  }
+done <<'ARTIFACTS'
+org.junit.platform junit-platform-launcher @{ci-common.junit}
+org.codehaus.plexus plexus-utils @{ci-common.plexus-utils}
+com.google.code.gson gson @{ci-common.gson}
+org.apache.maven.plugins maven-failsafe-plugin @{ci-common.test-plugin}
+org.apache.maven.plugins maven-help-plugin @{ci-common.help}
+org.apache.maven.plugins maven-checkstyle-plugin @{ci-common.checkstyle-plugin}
+org.apache.maven.plugins maven-pmd-plugin @{ci-common.pmd}
+org.jacoco jacoco-maven-plugin @{ci-common.jacoco}
+com.puppycrawl.tools checkstyle @{ci-common.checkstyle}
+com.github.spotbugs spotbugs-maven-plugin @{ci-common.spotbugs}
+ARTIFACTS
+# Never ship the private motor or its POM in this public repository.
+test ! -e "$REPOSITORY/ai/sixme"
+rm -rf "$REPOSITORY/dev/offline/cache"
+find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
+BUNDLE="$DIST/six-ci-common-maven-repository-offline.tar.gz"
+tar -czf "$BUNDLE" -C "$BASE" maven-repository
+(cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+
+# Verify only the bytes that will be published, in a fresh isolated cache.
+VERIFY_DIR="$BASE/verify-extracted"
+mkdir -p "$VERIFY_DIR"
+(cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
+tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
+test -d "$VERIFY_DIR/maven-repository"
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" clean verify
+for report in \
+  target/surefire-reports/TEST-dev.offline.cache.PublicApiProbeTest.xml \
+  target/failsafe-reports/TEST-dev.offline.cache.PublicApiProbeIT.xml \
+  target/site/jacoco/jacoco.xml; do
+  test -s "$report"
+done
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
+  org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:effective-pom -Doutput="$BASE/offline-effective-pom.xml"
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
+  org.apache.maven.plugins:maven-surefire-plugin:@{ci-common.test-plugin}:test
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" \
+  org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
+mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" install -DskipTests
+
+cat > "$DIST/manifest.txt" <<'MANIFEST'
+source=public_synthetic_dependency_coordinates_only
+project=ci-common
+java_major=25
+maven_version=@{ci-common.maven}
+maven_core_version=@{ci-common.maven}
+maven_plugin_api_version=@{ci-common.maven}
+surefire_version=@{ci-common.test-plugin}
+failsafe_version=@{ci-common.test-plugin}
+public_ci_common_dependency_target=1.0.4
+gson_version=@{ci-common.gson}
+junit_platform_launcher_version=@{ci-common.junit}
+junit_jupiter_version=@{ci-common.junit}
+jacoco_version=@{ci-common.jacoco}
+checkstyle_version=@{ci-common.checkstyle}
+plexus_utils_version=@{ci-common.plexus-utils}
+quality_plugins_verified_offline=PASS
+private_motor_included=FALSE
+synthetic_junit_execution=PASS
+offline_extracted_bundle_verification=PASS
+private_repository_checkout=FALSE
+private_project_compilation=NOT_TESTED
+external_integrations=NOT_TESTED
+MANIFEST
+echo "Verified public-only offline Maven cache: $BUNDLE"

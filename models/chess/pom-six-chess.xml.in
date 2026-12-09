@@ -8,16 +8,16 @@
   <properties>
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <junit.version>6.1.3</junit.version>
+    <junit.version>@{ci-common.junit}</junit.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <postgresql.jdbc.version>42.7.14</postgresql.jdbc.version>
-    <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
-    <maven.resources.plugin.version>3.5.0</maven.resources.plugin.version>
-    <maven.enforcer.plugin.version>3.7.0</maven.enforcer.plugin.version>
-    <maven.surefire.version>3.6.1</maven.surefire.version>
+    <maven.compiler.plugin.version>@{ci-common.compiler}</maven.compiler.plugin.version>
+    <maven.resources.plugin.version>@{ci-common.resources}</maven.resources.plugin.version>
+    <maven.enforcer.plugin.version>@{ci-common.enforcer}</maven.enforcer.plugin.version>
+    <maven.surefire.version>@{ci-common.test-plugin}</maven.surefire.version>
   </properties>
   <dependencies>
-    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${junit.version}</version><scope>test</scope></dependency>
+    @{ci-common.dependency-junit-jupiter-property-junit-version-test}
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><version>${testcontainers.version}</version><scope>test</scope></dependency>
     <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-annotations</artifactId><version>2.22</version><scope>test</scope></dependency>
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>${postgresql.jdbc.version}</version></dependency>
@@ -26,7 +26,7 @@
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId><version>${maven.enforcer.plugin.version}</version>
       <executions><execution><id>enforce-java-maven</id><goals><goal>enforce</goal></goals><configuration><rules>
         <requireJavaVersion><version>[25,26)</version></requireJavaVersion>
-        <requireMavenVersion><version>[3.10.2]</version></requireMavenVersion>
+        <requireMavenVersion><version>[@{ci-common.maven}]</version></requireMavenVersion>
       </rules></configuration></execution></executions>
     </plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>${maven.resources.plugin.version}</version></plugin>
@@ -35,9 +35,9 @@
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>${maven.surefire.version}</version>
       <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
     </plugin>
-    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.11.0</version>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>@{ci-common.dependency}</version>
       <executions><execution><id>cache-ci-common-junit-platform</id><phase>validate</phase><goals><goal>get</goal></goals>
-        <configuration><artifact>org.junit.platform:junit-platform-launcher:6.1.2</artifact>
+        <configuration><artifact>org.junit.platform:junit-platform-launcher:@{ci-common.junit-compat}</artifact>
           <transitive>true</transitive></configuration>
       </execution></executions>
     </plugin>

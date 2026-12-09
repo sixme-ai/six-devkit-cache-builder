@@ -1,0 +1,13 @@
+{
+  "archive": "six-github-maven-repository-offline.tar.gz",
+  "artifact": "six-github-maven-offline",
+  "files": [
+    "pom-six-github.xml",
+    "scripts/build-six-github-cache.sh",
+    "pom-github-historical.xml",
+    "pom-six-github-compat.xml"
+  ],
+  "release_tag": "offline-github-mcp",
+  "release_title": "GitHub MCP Maven offline",
+  "script": "scripts/build-six-github-cache.sh"
+}

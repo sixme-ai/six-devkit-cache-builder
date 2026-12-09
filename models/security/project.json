@@ -1,0 +1,12 @@
+{
+  "archive": "six-security-maven-repository-offline.tar.gz",
+  "artifact": "six-security-maven-offline",
+  "files": [
+    "pom-six-security.xml",
+    "scripts/build-six-security-cache.sh",
+    "pom-security-historical.xml"
+  ],
+  "release_tag": "offline-security",
+  "release_title": "Security Maven offline",
+  "script": "scripts/build-six-security-cache.sh"
+}

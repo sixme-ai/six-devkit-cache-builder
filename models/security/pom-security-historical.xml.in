@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Historical Security seed (91a5fa8): compatibility only; public coordinates. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId><version>@{spring-stack.boot-compat}</version><relativePath/></parent>
+  <groupId>dev.offline.cache</groupId><artifactId>security-cache-compat-seed</artifactId><version>1.0.0</version>
+  <properties>
+    <java.version>25</java.version>
+    <junit-jupiter.version>@{ci-common.junit-compat}</junit-jupiter.version>
+  </properties>
+  <dependencyManagement><dependencies>
+    @{spring-stack.dependency-mcp-bom-mcp-sdk-compat-import}
+    @{spring-stack.dependency-spring-ai-bom-spring-ai-compat-import}
+  </dependencies></dependencyManagement>
+  <dependencies>
+    @{spring-stack.dependency-spring-boot-starter-webmvc-managed}
+    @{security.dependency-spring-boot-starter-security-managed}
+    @{security.dependency-spring-boot-starter-oauth2-resource-server-managed}
+    @{security.dependency-spring-boot-starter-oauth2-client-managed}
+    @{security.dependency-spring-security-oauth2-jose-managed}
+    @{spring-stack.dependency-mcp-managed}
+    @{spring-stack.dependency-spring-ai-mcp-managed}
+    @{spring-stack.dependency-mcp-spring-webmvc-managed}
+    @{security.dependency-commons-compress-commons-compress-compat}
+    @{security.dependency-commons-codec-commons-codec-compat}
+    @{security.dependency-commons-lang3-commons-lang3-compat}
+    @{spring-stack.dependency-spring-boot-starter-test-managed-test}
+  </dependencies>
+  <build><plugins>
+    <plugin><groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>@{security.build-helper}</version>
+      <executions><execution><id>synthetic-test-fixture-source</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals>
+        <configuration><sources><source>src/test-fixtures/java</source></sources></configuration>
+      </execution></executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>@{ci-common.compiler-compat}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>@{ci-common.resources}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>@{ci-common.jar}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>@{ci-common.test-plugin}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>@{ci-common.test-plugin}</version>
+      <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>@{ci-common.dependency-compat}</version></plugin>
+    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>@{ci-common.jacoco-compat}</version>
+      <executions>
+        <execution><id>prepare-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+        <execution><id>report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+      </executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-checkstyle-plugin</artifactId><version>@{ci-common.checkstyle-plugin}</version>
+      <dependencies>@{ci-common.dependency-checkstyle-checkstyle-compat}</dependencies></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-pmd-plugin</artifactId><version>@{ci-common.pmd}</version>
+      <configuration><targetJdk>25</targetJdk></configuration></plugin>
+    <plugin><groupId>com.github.spotbugs</groupId><artifactId>spotbugs-maven-plugin</artifactId><version>@{ci-common.spotbugs}</version></plugin>
+  </plugins></build>
+</project>

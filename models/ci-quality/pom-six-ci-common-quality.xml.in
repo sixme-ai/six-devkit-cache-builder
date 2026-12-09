@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion><groupId>dev.offline.cache</groupId>
+  <artifactId>public-ci-quality-seed</artifactId><version>1.0.0</version>
+  <properties><maven.compiler.release>25</maven.compiler.release></properties>
+  <dependencies>@{ci-common.dependency-junit-jupiter-junit-test}</dependencies>
+  <build><plugins>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>@{ci-common.dependency}</version>
+      <executions><execution><id>cache-ci-common-junit-platform</id><phase>validate</phase><goals><goal>get</goal></goals>
+        <configuration><artifact>org.junit.platform:junit-platform-launcher:@{ci-common.junit-compat}</artifact>
+          <transitive>true</transitive></configuration>
+      </execution></executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-clean-plugin</artifactId><version>@{ci-common.clean}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>@{ci-common.compiler}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>@{ci-common.resources}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>@{ci-common.jar}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-install-plugin</artifactId><version>@{ci-common.install}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>@{ci-common.test-plugin}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>@{ci-common.test-plugin}</version><executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions></plugin>
+    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>@{ci-common.jacoco}</version><executions>
+      <execution><id>jacoco-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+      <execution><id>jacoco-report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+    </executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-checkstyle-plugin</artifactId><version>@{ci-common.checkstyle-plugin}</version>
+      <configuration><configLocation>sun_checks.xml</configLocation><failsOnError>false</failsOnError><failOnViolation>false</failOnViolation></configuration>
+      <dependencies>@{ci-common.dependency-checkstyle-checkstyle}</dependencies>
+      <executions><execution><id>verify-checkstyle</id><phase>verify</phase><goals><goal>check</goal></goals></execution></executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-pmd-plugin</artifactId><version>@{ci-common.pmd}</version>
+      <configuration><targetJdk>25</targetJdk><failOnViolation>false</failOnViolation></configuration>
+      <executions><execution><id>verify-pmd</id><phase>verify</phase><goals><goal>check</goal><goal>cpd-check</goal></goals></execution></executions>
+    </plugin>
+    <plugin><groupId>com.github.spotbugs</groupId><artifactId>spotbugs-maven-plugin</artifactId><version>@{ci-common.spotbugs}</version>
+      <configuration><effort>Max</effort><threshold>Low</threshold><xmlOutput>true</xmlOutput><failOnError>false</failOnError></configuration>
+      <executions><execution><id>verify-spotbugs</id><phase>verify</phase><goals><goal>check</goal></goals></execution></executions>
+    </plugin>
+  </plugins></build>
+</project>

@@ -1,0 +1,17 @@
+{
+  "dep-jackson-core": "<dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-core</artifactId><version>@{common.jackson3}</version></dependency>",
+  "dep-jackson-databind-test": "<dependency><groupId>tools.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>@{common.jackson3}</version><scope>test</scope></dependency>",
+  "dep-logback-classic-test": "<dependency><groupId>ch.qos.logback</groupId><artifactId>logback-classic</artifactId><version>@{common.logback}</version><scope>test</scope></dependency>",
+  "dep-mcp-core": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp-core</artifactId><version>@{common.mcp-sdk}</version></dependency>",
+  "dep-mcp-json-jackson3-test": "<dependency><groupId>io.modelcontextprotocol.sdk</groupId><artifactId>mcp-json-jackson3</artifactId><version>@{common.mcp-sdk}</version><scope>test</scope></dependency>",
+  "dep-slf4j-api": "<dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>@{common.slf4j}</version></dependency>",
+  "dep-spring-webmvc": "<dependency><groupId>org.springframework</groupId><artifactId>spring-webmvc</artifactId><version>@{common.spring-webmvc}</version></dependency>",
+  "dep-tomcat-embed-core-test": "<dependency><groupId>org.apache.tomcat.embed</groupId><artifactId>tomcat-embed-core</artifactId><version>@{common.tomcat}</version><scope>test</scope></dependency>",
+  "jackson3": "3.1.0",
+  "junit": "@{ci-common.junit}",
+  "logback": "1.5.34",
+  "mcp-sdk": "2.2.0",
+  "slf4j": "2.0.20",
+  "spring-webmvc": "7.1.0",
+  "tomcat": "11.0.22"
+}

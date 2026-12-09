@@ -1,0 +1,58 @@
+name: Reusable publication of public Maven bundle
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+      archive:
+        type: string
+        required: true
+      release_tag:
+        type: string
+        required: true
+      release_title:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  release:
+    name: Verify and publish directly downloadable ZIP
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      ARTIFACT: ${{ inputs.artifact }}
+      ARCHIVE: ${{ inputs.archive }}
+      TAG_PREFIX: ${{ inputs.release_tag }}
+      TITLE: ${{ inputs.release_title }}
+    steps:
+      - name: Retrieve only this project's finished dependency bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist
+      - name: Verify the Maven tarball and package public ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^[a-z0-9-]+$ && "$ARCHIVE" =~ ^[a-z0-9-]+\.tar\.gz$ ]]
+          [[ "$TAG_PREFIX" =~ ^offline-[a-z0-9-]+$ ]]
+          cd dist
+          sha256sum -c "$ARCHIVE.sha256"
+          test -s manifest.txt
+          zip -r -q -0 "$RUNNER_TEMP/$ARTIFACT.zip" "$ARCHIVE" "$ARCHIVE.sha256" manifest.txt
+          unzip -t "$RUNNER_TEMP/$ARTIFACT.zip"
+      - name: Publish public direct-download GitHub Release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG_PREFIX-$GITHUB_RUN_ID" "$RUNNER_TEMP/$ARTIFACT.zip" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TITLE - run $GITHUB_RUN_ID" \
+            --notes "Public synthetic Maven dependencies only. Source commit: $GITHUB_SHA; Actions run: $GITHUB_RUN_ID. Verify the included tarball SHA-256 before installing. This is not an application functionality test." \
+            --latest=false

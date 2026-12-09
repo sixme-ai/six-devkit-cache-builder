@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public synthetic dependency coordinates ONLY. No GitHub MCP source, config, endpoints or secrets. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>@{spring-stack.boot-compat}</version><relativePath/>
+  </parent>
+  <groupId>dev.offline.cache</groupId><artifactId>github-mcp-cache-compat-seed</artifactId><version>1.0.0</version>
+  <properties>
+    <java.version>25</java.version>
+    <junit-jupiter.version>@{ci-common.junit-compat}</junit-jupiter.version>
+    <mcp.sdk.version>@{spring-stack.mcp-sdk-compat}</mcp.sdk.version>
+    <jacoco.version>@{ci-common.jacoco-compat}</jacoco.version>
+    <maven.surefire.version>@{ci-common.test-plugin-compat}</maven.surefire.version>
+    <maven-checkstyle-plugin.version>@{ci-common.checkstyle-plugin}</maven-checkstyle-plugin.version>
+    <checkstyle.version>@{ci-common.checkstyle-compat}</checkstyle.version>
+    <maven-pmd-plugin.version>@{ci-common.pmd}</maven-pmd-plugin.version>
+    <spotbugs-maven-plugin.version>@{ci-common.spotbugs}</spotbugs-maven-plugin.version>
+  </properties>
+  <!-- First imported BOM wins: SDK 2.1.0 ahead of Spring AI 2.0.1. -->
+  <dependencyManagement><dependencies>
+  @{spring-stack.dependency-mcp-bom-property-mcp-sdk-version-import}
+  @{spring-stack.dependency-spring-ai-bom-spring-ai-compat-import}</dependencies></dependencyManagement>
+  <dependencies>
+    @{spring-stack.dependency-spring-boot-starter-webmvc-managed}
+    @{security.dependency-commons-compress-commons-compress-compat}
+    @{security.dependency-commons-codec-commons-codec-compat}
+    @{security.dependency-commons-lang3-commons-lang3-compat}
+    @{spring-stack.dependency-mcp-managed}
+    @{spring-stack.dependency-spring-ai-mcp-managed}
+    @{spring-stack.dependency-mcp-spring-webmvc-managed}
+    @{security.dependency-spring-boot-starter-security-managed}
+    @{security.dependency-spring-boot-starter-oauth2-resource-server-managed}
+    @{security.dependency-spring-security-oauth2-jose-managed}
+    @{spring-stack.dependency-spring-boot-starter-test-managed-test}
+  </dependencies>
+  <build><plugins>
+    <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><configuration><mainClass>dev.offline.cache.Seed</mainClass></configuration></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>${maven.surefire.version}</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>${maven.surefire.version}</version>
+      <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>@{ci-common.dependency-compat}</version></plugin>
+  </plugins></build>
+  <profiles>
+    <profile><id>ci-coverage</id><build><plugins>
+      <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>${jacoco.version}</version>
+        <executions>
+          <execution><id>prepare-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+          <execution><id>create-report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+        </executions>
+      </plugin>
+    </plugins></build></profile>
+    <profile><id>offline-quality</id><build><plugins>
+      <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-checkstyle-plugin</artifactId><version>${maven-checkstyle-plugin.version}</version>
+        <dependencies>@{ci-common.dependency-checkstyle-property-checkstyle-version}</dependencies>
+      </plugin>
+      <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-pmd-plugin</artifactId><version>${maven-pmd-plugin.version}</version><configuration><targetJdk>25</targetJdk></configuration></plugin>
+      <plugin><groupId>com.github.spotbugs</groupId><artifactId>spotbugs-maven-plugin</artifactId><version>${spotbugs-maven-plugin.version}</version></plugin>
+    </plugins></build></profile>
+  </profiles>
+</project>

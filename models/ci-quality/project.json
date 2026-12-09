@@ -1,0 +1,11 @@
+{
+  "archive": "six-ci-common-quality-offline.tar.gz",
+  "artifact": "six-ci-common-quality-offline",
+  "files": [
+    "pom-six-ci-common-quality.xml",
+    "scripts/build-six-ci-quality-cache.sh"
+  ],
+  "release_tag": null,
+  "release_title": null,
+  "script": "scripts/build-six-ci-quality-cache.sh"
+}

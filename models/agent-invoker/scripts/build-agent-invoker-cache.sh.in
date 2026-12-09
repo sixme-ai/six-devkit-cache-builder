@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Independent public-only dependency graph. Never fetch private source or plugins.
+set -Eeuo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="$(mktemp -d)"
+trap 'rm -rf "$BASE"' EXIT
+REPOSITORY="$BASE/maven-repository"
+SEED="$BASE/seed"
+DIST="$ROOT/dist"
+mkdir -p "$REPOSITORY" "$SEED/src/main/java/dev/offline/cache" \
+  "$SEED/src/test/java/dev/offline/cache" "$DIST"
+java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || { echo 'Java 25 required' >&2; exit 2; }
+mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}' || { echo 'Maven @{ci-common.maven} required' >&2; exit 2; }
+cp "$ROOT/pom-agent-invoker.xml" "$SEED/pom.xml"
+cat > "$SEED/src/main/java/dev/offline/cache/JsonProbe.java" <<'JAVA'
+package dev.offline.cache;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+public final class JsonProbe {
+    private JsonProbe() { }
+    public static int count() throws java.io.IOException {
+        return JsonMapper.builder().build().readTree("{\"count\":7}").path("count").intValue();
+    }
+}
+JAVA
+cat > "$SEED/src/test/java/dev/offline/cache/JsonProbeTest.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class JsonProbeTest {
+    @Test void resolvesJackson() throws java.io.IOException {
+        assertEquals(7, JsonProbe.count());
+    }
+}
+JAVA
+cat > "$SEED/src/test/java/dev/offline/cache/JsonProbeIT.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class JsonProbeIT {
+    @Test void resolvesFailsafe() throws java.io.IOException {
+        assertEquals(7, JsonProbe.count());
+    }
+}
+JAVA
+cd "$SEED"
+DEPENDENCY=org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}
+mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
+resolve_public_support() {
+    local coordinate
+    for coordinate in \
+      org.apache.maven:maven-plugin-api:@{ci-common.maven} \
+      org.apache.maven:maven-core:@{ci-common.maven} \
+      org.junit.platform:junit-platform-launcher:@{ci-common.junit} \
+      org.codehaus.plexus:plexus-utils:@{ci-common.plexus-utils} \
+      com.google.code.gson:gson:@{ci-common.gson}; do
+        "$@" "$DEPENDENCY:get" "-Dartifact=$coordinate" -Dtransitive=true
+    done
+}
+verify_seed() {
+    "$@" clean verify
+    test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.JsonProbeTest.xml"
+    test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.JsonProbeIT.xml"
+    test -s "$SEED/target/site/jacoco/jacoco.xml"
+    "$@" org.apache.maven.plugins:maven-checkstyle-plugin:@{ci-common.checkstyle-plugin}:checkstyle \
+      org.apache.maven.plugins:maven-pmd-plugin:@{ci-common.pmd}:pmd \
+      org.apache.maven.plugins:maven-pmd-plugin:@{ci-common.pmd}:cpd \
+      com.github.spotbugs:spotbugs-maven-plugin:@{ci-common.spotbugs}:spotbugs
+    "$@" "$DEPENDENCY:tree"
+    "$@" install -DskipTests
+}
+mvn_seed -U "$DEPENDENCY:go-offline"
+mvn_seed "$DEPENDENCY:resolve-plugins"
+resolve_public_support mvn_seed
+verify_seed mvn_seed
+rm -rf "$REPOSITORY/dev/offline/cache"
+find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
+BUNDLE="$DIST/agent-invoker-maven-repository-offline.tar.gz"
+tar -czf "$BUNDLE" -C "$BASE" maven-repository
+(cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+# Prove the actual outgoing archive is self-contained, not the populated seed cache.
+VERIFY_DIR="$BASE/extracted"
+mkdir -p "$VERIFY_DIR"
+(cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
+tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
+mvn_offline() { mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" "$@"; }
+resolve_public_support mvn_offline
+verify_seed mvn_offline
+# Validate the exact public coordinates inside the outgoing archive, including
+# the support graph needed locally by the separately supplied private plugin.
+while read -r artifact; do
+    test -s "$VERIFY_DIR/maven-repository/$artifact" || {
+        echo "Missing public artifact: $artifact" >&2
+        exit 3
+    }
+done <<'ARTIFACTS'
+com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar
+org/junit/jupiter/junit-jupiter/@{ci-common.junit}/junit-jupiter-@{ci-common.junit}.jar
+org/junit/platform/junit-platform-launcher/@{ci-common.junit}/junit-platform-launcher-@{ci-common.junit}.jar
+org/apache/maven/plugins/maven-compiler-plugin/@{ci-common.compiler}/maven-compiler-plugin-@{ci-common.compiler}.jar
+org/apache/maven/plugins/maven-surefire-plugin/@{ci-common.test-plugin}/maven-surefire-plugin-@{ci-common.test-plugin}.jar
+org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar
+org/jacoco/jacoco-maven-plugin/@{ci-common.jacoco}/jacoco-maven-plugin-@{ci-common.jacoco}.jar
+com/puppycrawl/tools/checkstyle/@{ci-common.checkstyle}/checkstyle-@{ci-common.checkstyle}.jar
+org/apache/maven/plugins/maven-pmd-plugin/@{ci-common.pmd}/maven-pmd-plugin-@{ci-common.pmd}.jar
+com/github/spotbugs/spotbugs-maven-plugin/@{ci-common.spotbugs}/spotbugs-maven-plugin-@{ci-common.spotbugs}.jar
+com/google/code/gson/gson/@{ci-common.gson}/gson-@{ci-common.gson}.jar
+org/codehaus/plexus/plexus-utils/@{ci-common.plexus-utils}/plexus-utils-@{ci-common.plexus-utils}.jar
+ARTIFACTS
+test ! -e "$VERIFY_DIR/maven-repository/ai/sixme"
+cat > "$DIST/manifest.txt" <<'MANIFEST'
+source=public_synthetic_dependency_coordinates_only
+project=agent-invoker
+java_major=25
+maven_version=@{ci-common.maven}
+jackson_databind_version=2.23.0
+junit_jupiter_version=@{ci-common.junit}
+maven_compiler_plugin_version=@{ci-common.compiler}
+maven_surefire_version=@{ci-common.test-plugin}
+maven_failsafe_version=@{ci-common.test-plugin}
+jacoco_version=@{ci-common.jacoco}
+checkstyle_version=@{ci-common.checkstyle}
+maven_checkstyle_plugin_version=@{ci-common.checkstyle-plugin}
+maven_pmd_plugin_version=3.28.0
+spotbugs_maven_plugin_version=4.10.5.0
+synthetic_junit_and_failsafe=PASS
+public_quality_tool_execution=PASS
+offline_extracted_bundle_verification=PASS
+private_ci_common_plugin=NOT_INCLUDED
+private_project_compilation=NOT_TESTED
+external_integrations=NOT_TESTED
+MANIFEST
+echo "Verified public offline Maven cache: $BUNDLE"

@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Public dependencies only. Six Security source and CI Common plugin are never fetched.
+set -Eeuo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="$(mktemp -d)"
+trap 'rm -rf "$BASE"' EXIT
+REPOSITORY="$BASE/maven-repository"
+SEED="$BASE/seed"
+COMPAT="$BASE/compat"
+DIST="$ROOT/dist"
+mkdir -p "$REPOSITORY" "$SEED/src/main/java/dev/offline/cache" "$SEED/src/test/java/dev/offline/cache" "$SEED/src/test-fixtures/java/dev/offline/cache" "$DIST"
+java -version 2>&1 | grep -Eq 'version "25([.+-]|")' || { echo "Java 25 required" >&2; exit 2; }
+mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}' || { echo "Maven @{ci-common.maven} required" >&2; exit 2; }
+cp "$ROOT/pom-six-security.xml" "$SEED/pom.xml"
+cat > "$SEED/src/main/java/dev/offline/cache/SecurityApiProbe.java" <<'JAVA'
+package dev.offline.cache;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+public final class SecurityApiProbe {
+  private SecurityApiProbe() { }
+  public static String supportedTypes() {
+    return ClientRegistration.class.getSimpleName() + ":" + ZipArchiveEntry.class.getSimpleName();
+  }
+}
+JAVA
+cat > "$SEED/src/test-fixtures/java/dev/offline/cache/FixtureMarker.java" <<'JAVA'
+package dev.offline.cache;
+public final class FixtureMarker {
+  private FixtureMarker() { }
+  public static String value() { return "build-helper-3.8.0"; }
+}
+JAVA
+cat > "$SEED/src/test/java/dev/offline/cache/SecurityApiProbeTest.java" <<'JAVA'
+package dev.offline.cache;
+import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+class SecurityApiProbeTest {
+  @Test void resolvesOAuthClientAndSafeZipLibraries() {
+    assertEquals("ClientRegistration:ZipArchiveEntry", SecurityApiProbe.supportedTypes());
+    assertEquals("build-helper-3.8.0", FixtureMarker.value());
+    assertNotNull(HttpServletStreamableServerTransportProvider.builder()
+        .sessionSweepInterval(Duration.ofSeconds(3)));
+  }
+}
+JAVA
+cat > "$SEED/src/test/java/dev/offline/cache/SecurityApiProbeIT.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class SecurityApiProbeIT {
+  @Test void resolvesClientRegistrationInIntegrationPhase() {
+    assertEquals("ClientRegistration:ZipArchiveEntry", SecurityApiProbe.supportedTypes());
+  }
+}
+JAVA
+mkdir -p "$COMPAT"
+cp -a "$SEED/src" "$COMPAT/"
+# Historical POM resolved separately in the same repository.
+cp "$ROOT/pom-security-historical.xml" "$COMPAT/pom.xml"
+cd "$SEED"
+mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
+# Resolve all project scopes, but never the parent's entire pluginManagement.
+DEPENDENCY=org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}
+PLUGINS=maven-clean-plugin,maven-resources-plugin,maven-compiler-plugin,maven-surefire-plugin,maven-jar-plugin,maven-failsafe-plugin,maven-install-plugin,maven-deploy-plugin,maven-dependency-plugin,jacoco-maven-plugin,maven-checkstyle-plugin,maven-pmd-plugin,spotbugs-maven-plugin,build-helper-maven-plugin
+# Resolve the original versions in their own effective POM, not the current classpath.
+verify_compat() {
+  local repo="$1"
+  shift
+  local -a maven=(mvn -B -ntp "$@" "-Dmaven.repo.local=$repo" -f "$COMPAT/pom.xml")
+  "${maven[@]}" "$DEPENDENCY:resolve" -DincludeScope=test
+  "${maven[@]}" "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
+  "${maven[@]}" clean verify
+  "${maven[@]}" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
+  "${maven[@]}" org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency-compat}:tree
+  "${maven[@]}" install -DskipTests
+  test -s "$COMPAT/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+  test -s "$COMPAT/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+  test -s "$COMPAT/target/site/jacoco/jacoco.xml"
+}
+# The released CI Common still invokes these versions; keep the 3.6.1 seed unchanged.
+verify_ci_common_test_plugins() {
+  local repo="$1"
+  shift
+  local -a maven=(mvn -B -ntp "$@" "-Dmaven.repo.local=$repo" -f "$SEED/pom.xml")
+  "${maven[@]}" clean test-compile \
+    org.apache.maven.plugins:maven-surefire-plugin:@{ci-common.test-plugin-legacy}:test \
+    org.apache.maven.plugins:maven-failsafe-plugin:@{ci-common.test-plugin-legacy}:integration-test \
+    org.apache.maven.plugins:maven-failsafe-plugin:@{ci-common.test-plugin-legacy}:verify \
+    -DfailIfNoTests=true
+  test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+  test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+  local plugin gav
+  for plugin in maven-surefire-plugin maven-failsafe-plugin; do
+    gav="org/apache/maven/plugins/$plugin/@{ci-common.test-plugin-legacy}/$plugin-@{ci-common.test-plugin-legacy}"
+    test -s "$repo/$gav.jar" && test -s "$repo/$gav.pom" || {
+      echo "Missing CI Common compatibility coordinate: $gav" >&2; exit 3;
+    }
+  done
+}
+mvn_seed -U "$DEPENDENCY:resolve" -DincludeScope=test
+mvn_seed "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
+mvn_seed clean verify
+mvn_seed checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
+mvn_seed install -DskipTests
+test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+test -s "$SEED/target/site/jacoco/jacoco.xml"
+for spec in \
+  org/springframework/boot/spring-boot-starter-oauth2-client/@{spring-stack.boot}/spring-boot-starter-oauth2-client-@{spring-stack.boot}.jar \
+  org/springframework/ai/spring-ai-mcp/@{spring-stack.spring-ai}/spring-ai-mcp-@{spring-stack.spring-ai}.jar \
+  io/modelcontextprotocol/sdk/mcp/@{spring-stack.mcp-sdk}/mcp-@{spring-stack.mcp-sdk}.jar \
+  org/apache/commons/commons-compress/@{security.commons-compress}/commons-compress-@{security.commons-compress}.jar \
+  commons-codec/commons-codec/@{security.commons-codec}/commons-codec-@{security.commons-codec}.jar \
+  org/apache/commons/commons-lang3/@{security.commons-lang3}/commons-lang3-@{security.commons-lang3}.jar \
+  org/codehaus/mojo/build-helper-maven-plugin/@{security.build-helper}/build-helper-maven-plugin-@{security.build-helper}.jar \
+  org/apache/maven/plugins/maven-compiler-plugin/@{ci-common.compiler}/maven-compiler-plugin-@{ci-common.compiler}.jar \
+  org/apache/maven/plugins/maven-dependency-plugin/@{ci-common.dependency}/maven-dependency-plugin-@{ci-common.dependency}.jar \
+  org/apache/maven/plugins/maven-resources-plugin/@{ci-common.resources}/maven-resources-plugin-@{ci-common.resources}.jar \
+  org/apache/maven/plugins/maven-jar-plugin/@{ci-common.jar}/maven-jar-plugin-@{ci-common.jar}.jar \
+  org/apache/maven/plugins/maven-surefire-plugin/@{ci-common.test-plugin}/maven-surefire-plugin-@{ci-common.test-plugin}.jar \
+  org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar \
+  org/apache/maven/plugins/maven-install-plugin/@{ci-common.install}/maven-install-plugin-@{ci-common.install}.jar \
+  org/apache/maven/plugins/maven-deploy-plugin/@{ci-common.deploy}/maven-deploy-plugin-@{ci-common.deploy}.jar; do
+  test -s "$REPOSITORY/$spec" || { echo "Missing public coordinate: $spec" >&2; exit 3; }
+done
+verify_compat "$REPOSITORY"
+verify_ci_common_test_plugins "$REPOSITORY"
+rm -rf "$REPOSITORY/dev/offline/cache"
+test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
+find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
+# These managed plugins are not used by this seed. Reject pollution rather than pruning transitive dependencies.
+for artifact in kotlin-maven-plugin hibernate-maven-plugin liquibase-maven-plugin jooq-codegen-maven native-maven-plugin protobuf-maven-plugin flyway-maven-plugin; do
+  unexpected="$(find "$REPOSITORY" -type f -name "$artifact-*.jar" -print -quit)"
+  if [[ -n "$unexpected" ]]; then
+    echo "Unexpected unrelated managed plugin: $unexpected" >&2
+    exit 3
+  fi
+done
+printf '\nLargest JAR groups (bytes):\n'
+find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=split($1,p,"/"); g=p[1]; for(j=2;j<=n-3;j++) g=g"/"p[j]; bytes[g]+=$2} END {for(g in bytes) print bytes[g],g}' | sort -nr | sed -n '1,20p'
+CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
+CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
+BUNDLE="$DIST/six-security-maven-repository-offline.tar.gz"
+tar -czf "$BUNDLE" -C "$BASE" maven-repository
+(cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
+mkdir -p "$BASE/fresh"
+(cd "$DIST" && sha256sum -c six-security-maven-repository-offline.tar.gz.sha256)
+tar -xzf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE/fresh"
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve" -DincludeScope=test
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" clean verify
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
+mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" install -DskipTests
+test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+test -s "$SEED/target/site/jacoco/jacoco.xml"
+verify_compat "$BASE/fresh/maven-repository" -o
+verify_ci_common_test_plugins "$BASE/fresh/maven-repository" -o
+cat > "$DIST/manifest.txt" <<'MANIFEST'
+source=public_synthetic_dependency_coordinates_only
+project=six-security
+java_major=25
+maven_version=@{ci-common.maven}
+spring_boot_version=@{spring-stack.boot}
+spring_ai_version=@{spring-stack.spring-ai}
+mcp_sdk_version=@{spring-stack.mcp-sdk}
+junit_jupiter_version=@{ci-common.junit}
+build_helper_maven_plugin_version=3.8.0
+maven_compiler_plugin_version=@{ci-common.compiler}
+maven_dependency_plugin_version=@{ci-common.dependency}
+maven_surefire_version=@{ci-common.test-plugin}
+maven_failsafe_version=@{ci-common.test-plugin}
+jacoco_version=@{ci-common.jacoco}
+checkstyle_version=@{ci-common.checkstyle}
+quality_plugins_verified_offline=PASS
+compat_source_commit=91a5fa8b2c6acaeeac350bcff2df9741b9709b3b
+compat_spring_boot_version=@{spring-stack.boot-compat}
+compat_spring_ai_version=@{spring-stack.spring-ai-compat}
+compat_mcp_sdk_version=@{spring-stack.mcp-sdk-compat}
+compat_junit_jupiter_version=@{ci-common.junit-compat}
+compat_commons_compress_version=@{security.commons-compress-compat}
+compat_commons_codec_version=@{security.commons-codec-compat}
+compat_commons_lang3_version=@{security.commons-lang3-compat}
+compat_maven_compiler_plugin_version=@{ci-common.compiler-compat}
+compat_maven_dependency_plugin_version=@{ci-common.dependency-compat}
+compat_jacoco_version=@{ci-common.jacoco-compat}
+compat_checkstyle_version=@{ci-common.checkstyle-compat}
+compat_offline_extracted_bundle_verification=PASS
+ci_common_compat_surefire_version=@{ci-common.test-plugin-legacy}
+ci_common_compat_failsafe_version=@{ci-common.test-plugin-legacy}
+ci_common_compat_test_plugins_offline_verification=PASS
+offline_extracted_bundle_verification=PASS
+private_ci_common_plugin=NOT_INCLUDED
+private_security_project_build=NOT_TESTED
+external_integrations=NOT_TESTED
+MANIFEST
+printf 'plugin_resolution=explicit_allowlist\ncache_jar_count=%s\ncache_file_bytes=%s\ncache_archive_bytes=%s\n' "$CACHE_JAR_COUNT" "$CACHE_FILE_BYTES" "$(stat -c %s "$BUNDLE")" >> "$DIST/manifest.txt"
+echo "Public Six Security Maven cache verified"

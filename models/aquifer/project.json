@@ -1,0 +1,11 @@
+{
+  "archive": "six-aquifer-maven-repository-offline.tar.gz",
+  "artifact": "six-aquifer-maven-offline",
+  "files": [
+    "pom.xml",
+    "scripts/build-cache.sh"
+  ],
+  "release_tag": "offline-aquifer",
+  "release_title": "Aquifer Maven offline",
+  "script": "scripts/build-cache.sh"
+}

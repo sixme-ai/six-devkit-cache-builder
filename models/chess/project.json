@@ -1,0 +1,11 @@
+{
+  "archive": "six-chess-maven-repository-offline.tar.gz",
+  "artifact": "six-chess-maven-offline",
+  "files": [
+    "pom-six-chess.xml",
+    "scripts/build-six-chess-cache.sh"
+  ],
+  "release_tag": "offline-chess",
+  "release_title": "Chess Maven offline",
+  "script": "scripts/build-six-chess-cache.sh"
+}

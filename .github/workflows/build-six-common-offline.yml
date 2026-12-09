@@ -1,0 +1,46 @@
+name: Build Six Common public Maven offline dependencies
+on:
+  workflow_dispatch:
+    inputs:
+      verify_reuse:
+        description: Generate twice and verify zero repeated artifact downloads
+        type: boolean
+        default: false
+  push:
+    branches: [main, agente/andreia]
+    paths:
+      - '.github/workflows/build-six-common-offline.yml'
+      - '.github/workflows/build-public-maven-bundle.yml'
+      - 'models/common/**'
+      - 'scripts/build-six-common-cache.sh'
+      - 'scripts/build-maven-bundle.sh'
+      - 'scripts/compose_models.py'
+      - 'scripts/central_cache.py'
+      - 'scripts/bundle_inventory.py'
+      - 'scripts/verify_cache_reuse.py'
+      - 'tests/**'
+      - '.github/workflows/publish-public-maven-bundle.yml'
+      - 'models/ci-common/pom-six-ci-common.xml.in'
+      - 'bases/ci-common.json'
+      - 'bases/common.json'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    uses: ./.github/workflows/build-public-maven-bundle.yml
+    permissions:
+      contents: read
+    with:
+      project: common
+      verify_reuse: ${{ github.ref == 'refs/heads/agente/andreia' || inputs.verify_reuse == true }}
+  release:
+    needs: prepare
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish-public-maven-bundle.yml
+    permissions:
+      contents: write
+    with:
+      artifact: ${{ needs.prepare.outputs.artifact }}
+      archive: ${{ needs.prepare.outputs.archive }}
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      release_title: ${{ needs.prepare.outputs.release_title }}

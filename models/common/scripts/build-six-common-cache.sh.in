@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Independent public Common reactor and CI support; no private plugin or source.
+set -Eeuo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="$(mktemp -d)"
+trap 'rm -rf "$BASE"' EXIT
+REPO="$BASE/maven-repository"
+SEED="$BASE/seed"
+DIST="$ROOT/dist"
+mkdir -p "$REPO" "$SEED" "$DIST"
+java -version 2>&1 | grep -Eq 'version "25([.+-]|\")'
+mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}'
+cp "$ROOT/pom.xml" "$SEED/pom.xml"
+for module in core logging http-spring mcp ci-support; do
+  mkdir -p "$SEED/$module/src/main/java/dev/offline/cache" \
+           "$SEED/$module/src/test/java/dev/offline/cache"
+  cp "$ROOT/$module/pom.xml" "$SEED/$module/pom.xml"
+done
+create_probe() {
+  local module="$1" expression="$2" expected="$3"
+  cat > "$SEED/$module/src/main/java/dev/offline/cache/Probe.java" <<JAVA
+package dev.offline.cache;
+/** Synthetic public dependency probe. */
+public final class Probe {
+  private Probe() { }
+  /** @return public API type name or a deterministic value */
+  public static String value() { return $expression; }
+}
+JAVA
+  cat > "$SEED/$module/src/test/java/dev/offline/cache/ProbeTest.java" <<JAVA
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class ProbeTest {
+  @Test void verifiesPublicGraph() { assertEquals("$expected", Probe.value()); }
+}
+JAVA
+}
+create_probe core 'Integer.toString(2 + 2)' '4'
+create_probe logging \
+  'org.slf4j.LoggerFactory.class.getSimpleName() + ":" + tools.jackson.core.JsonFactory.class.getSimpleName()' \
+  'LoggerFactory:JsonFactory'
+create_probe http-spring 'org.springframework.web.servlet.ModelAndView.class.getSimpleName()' 'ModelAndView'
+create_probe mcp 'io.modelcontextprotocol.spec.McpSchema.class.getSimpleName()' 'McpSchema'
+create_probe ci-support \
+  'org.apache.maven.project.MavenProject.class.getSimpleName() + ":" + new com.google.gson.Gson().toJson(org.codehaus.plexus.util.StringUtils.trim(" ok "))' \
+  'MavenProject:\"ok\"'
+cat > "$SEED/logging/src/test/java/dev/offline/cache/LoggingTest.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class LoggingTest {
+  @Test void loadsLogback() { assertEquals("LoggerContext", ch.qos.logback.classic.LoggerContext.class.getSimpleName()); }
+}
+JAVA
+cat > "$SEED/http-spring/src/test/java/dev/offline/cache/HttpTest.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class HttpTest {
+  @Test void loadsPublicTestApis() {
+    assertEquals("Tomcat", org.apache.catalina.startup.Tomcat.class.getSimpleName());
+    assertEquals("ObjectMapper", tools.jackson.databind.ObjectMapper.class.getSimpleName());
+  }
+}
+JAVA
+cat > "$SEED/ci-support/src/test/java/dev/offline/cache/ProbeIT.java" <<'JAVA'
+package dev.offline.cache;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class ProbeIT {
+  @Test void exercisesLauncher() {
+    assertEquals("LauncherFactory", org.junit.platform.launcher.core.LauncherFactory.class.getSimpleName());
+  }
+}
+JAVA
+cd "$SEED"
+DEPENDENCY=org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}
+verify_reactor() {
+  local repository="$1"
+  shift
+  local -a maven=(mvn -B -ntp "$@" "-Dmaven.repo.local=$repository")
+  "${maven[@]}" "$DEPENDENCY:go-offline"
+  "${maven[@]}" clean verify
+  "${maven[@]}" "$DEPENDENCY:tree"
+  "${maven[@]}" install -DskipTests
+  for module in core logging http-spring mcp ci-support; do
+    test -s "$module/target/surefire-reports/TEST-dev.offline.cache.ProbeTest.xml"
+  done
+  for module in core logging http-spring mcp; do
+    test -s "$module/target/common-$module-seed-1.0.0-javadoc.jar"
+  done
+  test -s logging/target/surefire-reports/TEST-dev.offline.cache.LoggingTest.xml
+  test -s http-spring/target/surefire-reports/TEST-dev.offline.cache.HttpTest.xml
+  test -s ci-support/target/failsafe-reports/TEST-dev.offline.cache.ProbeIT.xml
+  test -s ci-support/target/site/jacoco/jacoco.xml
+}
+verify_reactor "$REPO"
+verify_reactor "$REPO" -o
+# All synthetic reactor products stay out of the public dependency distribution.
+rm -rf "$REPO/dev/offline/cache"
+find "$REPO" -type f -name '*.lastUpdated' -delete
+test ! -e "$REPO/ai/sixme"
+BUNDLE="$DIST/six-common-maven-repository-offline.tar.gz"
+tar -czf "$BUNDLE" -C "$BASE" maven-repository
+(cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+mkdir "$BASE/extracted"
+(cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
+tar -xzf "$BUNDLE" -C "$BASE/extracted"
+verify_reactor "$BASE/extracted/maven-repository" -o
+cat > "$DIST/manifest.txt" <<'MANIFEST'
+source=public_synthetic_dependency_coordinates_only
+project=common
+common_source_commit=5495f2bcbfe87aa32ae3444d002b5164930d5cb7
+ci_common_source_commit=a21498004b39d2a69fb90f8d04c298a837a47d95
+ci_common_private_plugin_version=1.0.6
+java_major=25
+maven_version=@{ci-common.maven}
+private_motor_included=FALSE
+private_repository_checkout=FALSE
+private_project_compilation=NOT_TESTED
+offline_extracted_bundle_verification=PASS
+MANIFEST

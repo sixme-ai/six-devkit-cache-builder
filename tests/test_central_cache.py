@@ -1,0 +1,79 @@
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from central_cache import CentralCache, CacheHandler, ThreadingHTTPServer, artifact_path, digest_file
+
+
+class TransportTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        version = subprocess.check_output(['mvn', '-version'], text=True)
+        home = next(line.split(': ', 1)[1] for line in version.splitlines()
+                    if line.startswith('Maven home:'))
+        cls.jar = next(Path(home).glob('lib/maven-core-*.jar'))
+        cls.version = cls.jar.name.removeprefix('maven-core-').removesuffix('.jar')
+        cls.relative = f'org/apache/maven/maven-core/{cls.version}/{cls.jar.name}'
+
+    def test_paths_reject_private_coordinates_and_snapshots(self):
+        for value in ('/maven2/ai/sixme/plugin/1/plugin-1.jar',
+                      '/maven2/dev/offline/cache/probe/1/probe-1.jar',
+                      '/maven2/org/example/test/1-SNAPSHOT/test-1-SNAPSHOT.jar'):
+            with self.assertRaises(PermissionError):
+                artifact_path(value)
+        for value in ('/maven2/../secret', '/maven2/%2e%2e/secret', 'https://other.invalid/a',
+                      '/maven2/org/example/test/1/test-1.jar?url=other'):
+            with self.assertRaises(ValueError):
+                artifact_path(value)
+
+    def seed_real_artifact(self, cache):
+        # Actual bytes from the verified installed Maven distribution. This exercises
+        # local integrity/serving, not trust in or a download from Maven Central.
+        path = cache.entry_path(self.relative)
+        path.mkdir()
+        shutil.copyfile(self.jar, path / 'data')
+        actual = digest_file(path / 'data')
+        (path / 'metadata.json').write_text(json.dumps({
+            'path': self.relative, **actual, 'upstream_sha1': actual['sha1']}))
+        return path
+
+    def test_real_loopback_hits_and_corruption_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cache = CentralCache(Path(temp))
+            path = self.seed_real_artifact(cache)
+            server = ThreadingHTTPServer(('127.0.0.1', 0), CacheHandler)
+            server.cache = cache
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                url = f'http://127.0.0.1:{server.server_port}/maven2/{self.relative}'
+                for _ in range(2):
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        self.assertEqual(hashlib.sha256(response.read()).hexdigest(),
+                                         digest_file(self.jar)['sha256'])
+                with urllib.request.urlopen(url + '.sha1', timeout=5) as response:
+                    self.assertEqual(response.read().decode(), digest_file(self.jar)['sha1'])
+                self.assertEqual(cache.snapshot().get('artifact_hits'), 2)
+                self.assertEqual(cache.snapshot().get('upstream_requests', 0), 0)
+                (path / 'data').write_bytes(b'corrupted')
+                self.assertIsNone(cache.verified_entry(self.relative))
+                self.assertFalse(path.exists())
+                self.assertEqual(cache.snapshot()['corrupt_entries'], 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join()
+
+
+if __name__ == '__main__':
+    unittest.main()
