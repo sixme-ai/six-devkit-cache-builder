@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
-REPO="$BASE/maven-repository"
+REPO="${DEVKIT_BUNDLE_REPOSITORY:-$BASE/maven-repository}"
 SEED="$BASE/seed"
 DIST="$ROOT/dist"
 mkdir -p "$REPO" "$SEED" "$DIST"
@@ -99,13 +99,14 @@ verify_reactor() {
   test -s ci-support/target/site/jacoco/jacoco.xml
 }
 verify_reactor "$REPO"
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
 verify_reactor "$REPO" -o
 # All synthetic reactor products stay out of the public dependency distribution.
 rm -rf "$REPO/dev/offline/cache"
 find "$REPO" -type f -name '*.lastUpdated' -delete
 test ! -e "$REPO/ai/sixme"
 BUNDLE="$DIST/six-common-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPO")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 mkdir "$BASE/extracted"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
@@ -114,9 +115,6 @@ verify_reactor "$BASE/extracted/maven-repository" -o
 cat > "$DIST/manifest.txt" <<'MANIFEST'
 source=public_synthetic_dependency_coordinates_only
 project=common
-common_source_commit=5495f2bcbfe87aa32ae3444d002b5164930d5cb7
-ci_common_source_commit=a21498004b39d2a69fb90f8d04c298a837a47d95
-ci_common_private_plugin_version=1.0.6
 java_major=25
 maven_version=@{ci-common.maven}
 private_motor_included=FALSE

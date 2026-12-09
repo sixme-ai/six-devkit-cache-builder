@@ -5,7 +5,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aquifer-cache-XXXXXXXX")"
 trap 'rm -rf "$TEMP_BASE"' EXIT
-REPOSITORY="$TEMP_BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$TEMP_BASE/maven-repository}"
 WORKSPACE="$TEMP_BASE/maven-offline-seed"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$WORKSPACE" "$DIST"
@@ -85,6 +85,9 @@ mvn_seed -o -P"$P" clean verify
 mvn_seed -o -P"$P" checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
 mvn_seed -o org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:describe -Dplugin=org.flywaydb:flyway-maven-plugin:13.13.0 -Dgoal=migrate -Ddetail=false
 
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+rm -rf "$REPOSITORY/dev/offline/cache"
+test ! -e "$REPOSITORY/ai/sixme"
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
 # These managed plugins are not used by this seed. Reject pollution rather than pruning transitive dependencies.
 for artifact in kotlin-maven-plugin hibernate-maven-plugin liquibase-maven-plugin jooq-codegen-maven native-maven-plugin protobuf-maven-plugin; do
@@ -99,7 +102,7 @@ find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=sp
 CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
 CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
 BUNDLE="$DIST/six-aquifer-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$TEMP_BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_pom_no_private_code

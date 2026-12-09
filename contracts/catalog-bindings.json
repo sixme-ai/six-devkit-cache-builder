@@ -1,0 +1,38 @@
+{
+  "ci-common": {
+    "maven": ["org.apache.maven", "maven-core"],
+    "compiler": ["org.apache.maven.plugins", "maven-compiler-plugin"],
+    "resources": ["org.apache.maven.plugins", "maven-resources-plugin"],
+    "jar": ["org.apache.maven.plugins", "maven-jar-plugin"],
+    "test-plugin": ["org.apache.maven.plugins", "maven-surefire-plugin"],
+    "install": ["org.apache.maven.plugins", "maven-install-plugin"],
+    "clean": ["org.apache.maven.plugins", "maven-clean-plugin"],
+    "gson": ["com.google.code.gson", "gson"],
+    "plexus-utils": ["org.codehaus.plexus", "plexus-utils"],
+    "junit": ["org.junit.platform", "junit-platform-launcher"],
+    "jacoco": ["org.jacoco", "jacoco-maven-plugin"],
+    "checkstyle": ["com.puppycrawl.tools", "checkstyle"],
+    "checkstyle-plugin": ["org.apache.maven.plugins", "maven-checkstyle-plugin"],
+    "pmd": ["org.apache.maven.plugins", "maven-pmd-plugin"],
+    "spotbugs": ["com.github.spotbugs", "spotbugs-maven-plugin"]
+  },
+  "common": {
+    "jackson3": ["tools.jackson.core", "jackson-core"],
+    "junit": ["org.junit.jupiter", "junit-jupiter"],
+    "logback": ["ch.qos.logback", "logback-classic"],
+    "mcp-sdk": ["io.modelcontextprotocol.sdk", "mcp-core"],
+    "slf4j": ["org.slf4j", "slf4j-api"],
+    "spring-webmvc": ["org.springframework", "spring-webmvc"],
+    "tomcat": ["org.apache.tomcat.embed", "tomcat-embed-core"],
+    "javadoc": ["org.apache.maven.plugins", "maven-javadoc-plugin"]
+  },
+  "security": {
+    "build-helper": ["org.codehaus.mojo", "build-helper-maven-plugin"],
+    "commons-codec": ["commons-codec", "commons-codec"],
+    "commons-compress": ["org.apache.commons", "commons-compress"],
+    "commons-lang3": ["org.apache.commons", "commons-lang3"],
+    "boot": ["org.springframework.boot", "spring-boot-starter-parent"],
+    "spring-ai": ["org.springframework.ai", "spring-ai-bom"],
+    "mcp-sdk": ["io.modelcontextprotocol.sdk", "mcp-bom"]
+  }
+}

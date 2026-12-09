@@ -15,6 +15,5 @@
   },
   "release_tag": "offline-common",
   "release_title": "Six Common Maven offline",
-  "script": "scripts/build-six-common-cache.sh",
-  "source_revision": "5495f2bcbfe87aa32ae3444d002b5164930d5cb7"
+  "script": "scripts/build-six-common-cache.sh"
 }

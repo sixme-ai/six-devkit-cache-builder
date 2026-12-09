@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -57,14 +58,17 @@ class TransportTest(unittest.TestCase):
             worker.start()
             try:
                 url = f'http://127.0.0.1:{server.server_port}/maven2/{self.relative}'
-                for _ in range(2):
+                def get_artifact(_):
                     with urllib.request.urlopen(url, timeout=5) as response:
-                        self.assertEqual(hashlib.sha256(response.read()).hexdigest(),
-                                         digest_file(self.jar)['sha256'])
+                        return hashlib.sha256(response.read()).hexdigest()
+                with ThreadPoolExecutor(max_workers=6) as consumers:
+                    hashes = list(consumers.map(get_artifact, range(6)))
+                self.assertEqual(hashes, [digest_file(self.jar)['sha256']] * 6)
                 with urllib.request.urlopen(url + '.sha1', timeout=5) as response:
                     self.assertEqual(response.read().decode(), digest_file(self.jar)['sha1'])
-                self.assertEqual(cache.snapshot().get('artifact_hits'), 2)
+                self.assertEqual(cache.snapshot().get('artifact_hits'), 6)
                 self.assertEqual(cache.snapshot().get('upstream_requests', 0), 0)
+                self.assertEqual(cache.snapshot()['repeated_completed_artifact_downloads'], 0)
                 (path / 'data').write_bytes(b'corrupted')
                 self.assertIsNone(cache.verified_entry(self.relative))
                 self.assertFalse(path.exists())

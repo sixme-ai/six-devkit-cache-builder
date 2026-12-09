@@ -22,6 +22,15 @@ def load_catalog(path):
         if any(not IDENTIFIER.fullmatch(k) or not isinstance(v, str) for k, v in values.items()):
             raise ValueError(f'invalid declaration: {source.name}')
         catalog[source.stem] = values
+    # Public canonical aliases are derived from verified source projections,
+    # not maintained as shadow version literals in the template catalogue.
+    if (path.parent / 'contracts/registry.json').is_file():
+        from shared_contracts import aliases_from_projection
+        for base, aliases in aliases_from_projection(path.parent).items():
+            target = catalog.setdefault(base, {})
+            if set(target) & set(aliases):
+                raise ValueError(f'canonical alias shadowed by manual declaration: {base}')
+            target.update(aliases)
     validate_catalog(catalog)
     return catalog
 

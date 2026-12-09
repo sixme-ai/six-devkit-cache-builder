@@ -79,6 +79,7 @@ class CentralCache:
         self.lock = threading.Lock()
         self.path_locks = {}
         self.stats = Counter()
+        self.completed_downloads = Counter()
         self.opener = urllib.request.build_opener(NoRedirect())
 
     def record(self, **counts):
@@ -87,7 +88,12 @@ class CentralCache:
 
     def snapshot(self):
         with self.lock:
-            return dict(self.stats)
+            return {**self.stats,
+                    'unique_artifacts_downloaded': len(self.completed_downloads),
+                    'repeated_completed_artifact_downloads': sum(
+                        n - 1 for n in self.completed_downloads.values()),
+                    'max_completed_downloads_per_artifact': max(
+                        self.completed_downloads.values(), default=0)}
 
     def path_lock(self, relative):
         with self.lock:
@@ -158,7 +164,9 @@ class CentralCache:
             metadata = {'path': relative, **actual, 'upstream_sha1': raw_checksum.decode('ascii')}
             (stage / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
             stage.rename(path)
-        self.record(artifact_misses=1, upstream_artifact_bytes=actual['size'])
+        with self.lock:
+            self.completed_downloads[relative] += 1
+            self.stats.update(artifact_misses=1, upstream_artifact_bytes=actual['size'])
         return path, metadata
 
     def artifact(self, relative, head=False):

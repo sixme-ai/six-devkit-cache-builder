@@ -50,7 +50,10 @@ jobs:
           spec = json.load(open(sys.argv[1], encoding='utf-8'))
           for key in ('artifact', 'archive', 'release_tag', 'release_title'):
               print(f'{key}={spec[key] or ""}')
-          ci = json.load(open('bases/ci-common.json', encoding='utf-8'))
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from compose_models import load_catalog
+          ci = load_catalog(Path('bases'))['ci-common']
           print('maven_version=' + ci['maven'])
           print('maven_sha256=' + ci['maven-distribution-sha256'])
           PY

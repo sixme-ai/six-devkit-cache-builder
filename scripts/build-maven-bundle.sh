@@ -50,10 +50,32 @@ XML
 printf '%s\n' '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"/>' > "$STAGE/global-settings.xml"
 export MAVEN_ARGS="-C -s $STAGE/public-settings.xml -gs $STAGE/global-settings.xml"
 started="$(date +%s)"
+unset DEVKIT_SEED_ONLY
+export DEVKIT_BUNDLE_REPOSITORY="$STAGE/maven-repository"
+mkdir -p "$DEVKIT_BUNDLE_REPOSITORY"
+# Source-projected bases and inherited lifecycle probes resolve into the same
+# new repository as the consumer. Never depend on another project's ZIP.
+python3 "$ROOT/scripts/shared_contracts.py" resolve "$PROJECT" \
+  "$DEVKIT_BUNDLE_REPOSITORY" "$STAGE/shared-online"
 bash "$STAGE/$BUILD_SCRIPT"
+# Stop the transport before proving the outgoing bytes offline. The canonical
+# oracle is independently extracted from pinned source, not the generated seed.
 stop_proxy
+python3 - "$STAGE/transport.json" <<'PYTRANSPORT'
+import json, sys
+metrics = json.load(open(sys.argv[1]))
+if metrics['repeated_completed_artifact_downloads'] or metrics['max_completed_downloads_per_artifact'] > 1:
+    raise SystemExit('Repeated completed download of an immutable artifact in one generation')
+print('Unique completed artifact downloads:', metrics['unique_artifacts_downloaded'])
+PYTRANSPORT
 (cd "$STAGE/dist" && sha256sum -c "$ARCHIVE.sha256")
 test -s "$STAGE/dist/manifest.txt"
+python3 "$ROOT/scripts/shared_contracts.py" verify "$PROJECT" \
+  "$STAGE/dist/$ARCHIVE" "$STAGE/shared-extracted"
+python3 - "$STAGE/shared-extracted/canonical-verification.json" >> "$STAGE/dist/manifest.txt" <<'PYVERIFY'
+import json, sys
+print('canonical_contract=' + json.dumps(json.load(open(sys.argv[1])), sort_keys=True, separators=(',', ':')))
+PYVERIFY
 source_commit="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 printf 'source_commit=%s\ngeneration_elapsed_seconds=%s\n' "$source_commit" \
   "$(( $(date +%s) - started ))" >> "$STAGE/dist/manifest.txt"

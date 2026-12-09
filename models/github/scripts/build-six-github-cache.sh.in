@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/github-cache-XXXXXXXX")"
 trap 'rm -rf "$TEMP_BASE"' EXIT
-REPOSITORY="$TEMP_BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$TEMP_BASE/maven-repository}"
 WORKSPACE="$TEMP_BASE/seed-github-mcp"
 COMPAT="$TEMP_BASE/compat-github-mcp"
 DIST="$ROOT/dist"
@@ -133,6 +133,7 @@ for gav in \
 done
 verify_compat "$REPOSITORY"
 # The seeds are not dependencies of the real project.
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
 rm -rf "$REPOSITORY/dev/offline/cache"
 test ! -e "$REPOSITORY/ai/sixme" || { echo 'Unexpected private artifacts' >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
@@ -149,7 +150,7 @@ find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=sp
 CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
 CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
 BUNDLE="$DIST/six-github-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$TEMP_BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_dependency_coordinates_only

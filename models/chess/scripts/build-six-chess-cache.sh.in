@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMP_BASE="$(mktemp -d "${RUNNER_TEMP:-/tmp}/chess-cache-XXXXXXXX")"
 trap 'rm -rf "$TEMP_BASE"' EXIT
-REPOSITORY="$TEMP_BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$TEMP_BASE/maven-repository}"
 WORKSPACE="$TEMP_BASE/seed-chess"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$WORKSPACE/src/main/java/dev/offline/cache" "$WORKSPACE/src/test/java/dev/offline/cache" "$DIST"
@@ -55,9 +55,12 @@ test -s "$REPOSITORY/org/testcontainers/testcontainers-postgresql/2.0.5/testcont
 test -s "$REPOSITORY/org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar" || { echo "Missing org/postgresql/postgresql/42.7.14/postgresql-42.7.14.jar" >&2; exit 3; }
 test -s "$REPOSITORY/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar" || { echo "Missing Chess jackson-annotations:2.22" >&2; exit 3; }
 test -s "$REPOSITORY/org/apache/maven/plugins/maven-resources-plugin/@{ci-common.resources}/maven-resources-plugin-@{ci-common.resources}.jar" || { echo "Missing Chess maven-resources-plugin:@{ci-common.resources}" >&2; exit 3; }
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+rm -rf "$REPOSITORY/dev/offline/cache"
+test ! -e "$REPOSITORY/ai/sixme"
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
 BUNDLE="$DIST/six-chess-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$TEMP_BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 cat > "$DIST/manifest.txt" <<EOF
 source=public_synthetic_dependency_coordinates_only

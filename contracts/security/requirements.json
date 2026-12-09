@@ -1,0 +1,724 @@
+{
+  "exact_artifacts": [
+    [
+      "com.nimbusds",
+      "nimbus-jose-jwt",
+      "10.9.1",
+      "jar",
+      ""
+    ],
+    [
+      "commons-codec",
+      "commons-codec",
+      "1.23.0",
+      "jar",
+      ""
+    ],
+    [
+      "io.modelcontextprotocol.sdk",
+      "mcp-bom",
+      "2.2.0",
+      "pom",
+      ""
+    ],
+    [
+      "org.apache.commons",
+      "commons-compress",
+      "1.28.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.commons",
+      "commons-lang3",
+      "3.22.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-compiler-plugin",
+      "3.16.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-dependency-plugin",
+      "3.11.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-deploy-plugin",
+      "3.2.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-failsafe-plugin",
+      "3.6.1",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-install-plugin",
+      "3.2.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-jar-plugin",
+      "3.5.1",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-resources-plugin",
+      "3.5.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.apache.maven.plugins",
+      "maven-surefire-plugin",
+      "3.6.1",
+      "jar",
+      ""
+    ],
+    [
+      "org.codehaus.mojo",
+      "build-helper-maven-plugin",
+      "3.8.0",
+      "jar",
+      ""
+    ],
+    [
+      "org.springframework.ai",
+      "spring-ai-bom",
+      "2.1.0",
+      "pom",
+      ""
+    ],
+    [
+      "org.springframework.boot",
+      "spring-boot-starter-parent",
+      "4.2.0",
+      "pom",
+      ""
+    ]
+  ],
+  "models": {
+    "m-0d74fe0d5e451270": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-security",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "51fb6fb71eed02fa837251ab3fbcc33bd186b03992c5f00a75bc265f64ffd869"
+    },
+    "m-1535772cf57dd76a": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "nimbus-jose-jwt",
+            "exclusions": [],
+            "groupId": "com.nimbusds",
+            "version": "10.9.1"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "66b2d2ef754d30d0b5bd288df183d4ba9e85b184aeb28823b55f636e93d38e36"
+    },
+    "m-536e8b125a834c01": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "spring-boot-starter-parent",
+        "groupId": "org.springframework.boot",
+        "relativePath": "",
+        "version": "4.2.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-test",
+            "exclusions": [],
+            "groupId": "org.springframework",
+            "scope": "test"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {
+          "commons-codec.version": "1.23.0",
+          "java.version": "25",
+          "junit-jupiter.version": "6.1.3",
+          "maven-surefire-plugin.version": "3.6.1"
+        }
+      },
+      "source_sha256": "8b7289845284cfb3d38b3f2c2a45e6fac1dd52ac63279919e9dc1913ecde1f96"
+    },
+    "m-5ae771dca4c46b7f": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-oauth2-resource-server",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          },
+          {
+            "artifactId": "assertj-core",
+            "exclusions": [],
+            "groupId": "org.assertj",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [
+          {
+            "artifactId": "build-helper-maven-plugin",
+            "dependencies": [],
+            "groupId": "org.codehaus.mojo"
+          }
+        ],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "559662d719305ccb4f01e4c60a91d451e3b660a3822af1800d54b6e753c5f489"
+    },
+    "m-8cf21c4297a18600": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "commons-compress",
+            "exclusions": [],
+            "groupId": "org.apache.commons",
+            "version": "${commons-compress.version}"
+          },
+          {
+            "artifactId": "commons-codec",
+            "exclusions": [],
+            "groupId": "commons-codec",
+            "version": "${commons-codec.version}"
+          },
+          {
+            "artifactId": "commons-lang3",
+            "exclusions": [],
+            "groupId": "org.apache.commons",
+            "version": "${commons-lang3.version}"
+          },
+          {
+            "artifactId": "mcp",
+            "exclusions": [],
+            "groupId": "io.modelcontextprotocol.sdk"
+          },
+          {
+            "artifactId": "spring-ai-mcp",
+            "exclusions": [],
+            "groupId": "org.springframework.ai"
+          },
+          {
+            "artifactId": "mcp-spring-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.ai"
+          },
+          {
+            "artifactId": "spring-boot-starter-security",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-oauth2-resource-server",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-oauth2-client",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-security-oauth2-jose",
+            "exclusions": [],
+            "groupId": "org.springframework.security"
+          },
+          {
+            "artifactId": "spring-boot-starter-test",
+            "exclusions": [
+              [
+                "org.mockito",
+                "mockito-core"
+              ],
+              [
+                "org.mockito",
+                "mockito-junit-jupiter"
+              ]
+            ],
+            "groupId": "org.springframework.boot",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [
+          {
+            "artifactId": "mcp-bom",
+            "exclusions": [],
+            "groupId": "io.modelcontextprotocol.sdk",
+            "scope": "import",
+            "type": "pom",
+            "version": "${mcp.sdk.version}"
+          },
+          {
+            "artifactId": "spring-ai-bom",
+            "exclusions": [],
+            "groupId": "org.springframework.ai",
+            "scope": "import",
+            "type": "pom",
+            "version": "2.1.0"
+          }
+        ],
+        "managed_plugins": [],
+        "plugins": [
+          {
+            "artifactId": "build-helper-maven-plugin",
+            "dependencies": [],
+            "groupId": "org.codehaus.mojo",
+            "version": "${build-helper-maven-plugin.version}"
+          },
+          {
+            "artifactId": "maven-jar-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins"
+          },
+          {
+            "artifactId": "maven-surefire-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven.surefire.version}"
+          },
+          {
+            "artifactId": "maven-failsafe-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven.surefire.version}"
+          }
+        ],
+        "profiles": [],
+        "properties": {
+          "java.version": "25",
+          "junit-jupiter.version": "6.1.3",
+          "maven.surefire.version": "3.6.1",
+          "mcp.sdk.version": "2.2.0"
+        }
+      },
+      "source_sha256": "92b8789c095add1c7341d2197da5c80800bec3ad41b03b8e818b02d36daf3ad8"
+    },
+    "m-99915b7d3e40ca41": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-security",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-oauth2-client",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          },
+          {
+            "artifactId": "assertj-core",
+            "exclusions": [],
+            "groupId": "org.assertj",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "253609d305936ff5a2819c5173150c7424a2c48564d6be50dc04c517e75c93bf"
+    },
+    "m-9c5fb3d1b7e3b0f5": {
+      "packaging": "pom",
+      "parent": {
+        "artifactId": "spring-boot-starter-parent",
+        "groupId": "org.springframework.boot",
+        "relativePath": "",
+        "version": "4.2.0"
+      },
+      "sections": {
+        "dependencies": [],
+        "managed_dependencies": [
+          {
+            "artifactId": "mcp-bom",
+            "exclusions": [],
+            "groupId": "io.modelcontextprotocol.sdk",
+            "scope": "import",
+            "type": "pom",
+            "version": "${mcp.sdk.version}"
+          },
+          {
+            "artifactId": "spring-ai-bom",
+            "exclusions": [],
+            "groupId": "org.springframework.ai",
+            "scope": "import",
+            "type": "pom",
+            "version": "${spring-ai.version}"
+          }
+        ],
+        "managed_plugins": [
+          {
+            "artifactId": "build-helper-maven-plugin",
+            "dependencies": [],
+            "groupId": "org.codehaus.mojo",
+            "version": "${build-helper-maven-plugin.version}"
+          },
+          {
+            "artifactId": "maven-compiler-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-compiler-plugin.version}"
+          },
+          {
+            "artifactId": "maven-dependency-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-dependency-plugin.version}"
+          },
+          {
+            "artifactId": "maven-resources-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-resources-plugin.version}"
+          },
+          {
+            "artifactId": "maven-jar-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-jar-plugin.version}"
+          },
+          {
+            "artifactId": "maven-surefire-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-surefire-plugin.version}"
+          },
+          {
+            "artifactId": "maven-failsafe-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-failsafe-plugin.version}"
+          },
+          {
+            "artifactId": "maven-install-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-install-plugin.version}"
+          },
+          {
+            "artifactId": "maven-deploy-plugin",
+            "dependencies": [],
+            "groupId": "org.apache.maven.plugins",
+            "version": "${maven-deploy-plugin.version}"
+          }
+        ],
+        "plugins": [],
+        "profiles": [],
+        "properties": {
+          "build-helper-maven-plugin.version": "3.8.0",
+          "commons-codec.version": "1.23.0",
+          "commons-compress.version": "1.28.0",
+          "commons-lang3.version": "3.22.0",
+          "java.version": "25",
+          "junit-jupiter.version": "6.1.3",
+          "maven-compiler-plugin.version": "3.16.0",
+          "maven-dependency-plugin.version": "3.11.0",
+          "maven-deploy-plugin.version": "3.2.0",
+          "maven-failsafe-plugin.version": "3.6.1",
+          "maven-install-plugin.version": "3.2.0",
+          "maven-jar-plugin.version": "3.5.1",
+          "maven-resources-plugin.version": "3.5.0",
+          "maven-surefire-plugin.version": "3.6.1",
+          "mcp.sdk.version": "2.2.0",
+          "spring-ai.version": "2.1.0"
+        }
+      },
+      "source_sha256": "dcdc80c03ce756d1c75acaf4c0319da92e25d1fb609257be2e761ea4358b7cce"
+    },
+    "m-a7cf55861eba5bb9": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "mcp",
+            "exclusions": [],
+            "groupId": "io.modelcontextprotocol.sdk"
+          },
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-oauth2-resource-server",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "a96f9901cca5dcdac0ec135a5ecf08adcf48b9a2bce40d1f304a435483981d5e"
+    },
+    "m-c0238cf65fc37115": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-oauth2-resource-server",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-security-oauth2-jose",
+            "exclusions": [],
+            "groupId": "org.springframework.security"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          },
+          {
+            "artifactId": "assertj-core",
+            "exclusions": [],
+            "groupId": "org.assertj",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "3152173f2b49809b7df10290056a23715ef8af7ea0a6cab1cf555791e8db749c"
+    },
+    "m-f224adcdf552f32c": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "mcp",
+            "exclusions": [],
+            "groupId": "io.modelcontextprotocol.sdk"
+          },
+          {
+            "artifactId": "mcp-spring-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.ai"
+          },
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "spring-boot-starter-security",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "d47140fe9c5e48c8d859862be49f06e269718b45b0cf7baead3ea1883906d537"
+    },
+    "m-fb35374121d8bfc8": {
+      "packaging": "jar",
+      "parent": {
+        "artifactId": "contract-security-m-9c5fb3d1b7e3b0f5",
+        "groupId": "dev.offline.cache",
+        "relativePath": "../m-9c5fb3d1b7e3b0f5/pom.xml",
+        "version": "1.0.0"
+      },
+      "sections": {
+        "dependencies": [
+          {
+            "artifactId": "spring-boot-starter-webmvc",
+            "exclusions": [],
+            "groupId": "org.springframework.boot"
+          },
+          {
+            "artifactId": "junit-jupiter",
+            "exclusions": [],
+            "groupId": "org.junit.jupiter",
+            "scope": "test"
+          },
+          {
+            "artifactId": "assertj-core",
+            "exclusions": [],
+            "groupId": "org.assertj",
+            "scope": "test"
+          }
+        ],
+        "managed_dependencies": [],
+        "managed_plugins": [],
+        "plugins": [
+          {
+            "artifactId": "build-helper-maven-plugin",
+            "dependencies": [],
+            "groupId": "org.codehaus.mojo"
+          }
+        ],
+        "profiles": [],
+        "properties": {}
+      },
+      "source_sha256": "2b03e5b8855bf6dcd1f15c40db25500870dccbc9a80465bd5444ba802be23e25"
+    }
+  },
+  "omitted_private_links": 16,
+  "schema": 1,
+  "source": {
+    "commit": "fafcf5559a887e9c1c663c459de32ea984a2b4f2",
+    "repository": "sixme-ai/six-security",
+    "requires": [
+      "ci-common"
+    ],
+    "status": "development-baseline"
+  }
+}

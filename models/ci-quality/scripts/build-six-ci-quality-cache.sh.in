@@ -6,7 +6,7 @@ java -version 2>&1 | grep -Eq 'version "25([.+-]|\")'
 mvn -version | grep -Fq 'Apache Maven @{ci-common.maven}'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-REPO="$TMP/maven-repository"
+REPO="${DEVKIT_BUNDLE_REPOSITORY:-$TMP/maven-repository}"
 PROJECT="$TMP/synthetic"
 mkdir -p "$REPO" "$PROJECT/src/main/java/dev/offline" "$PROJECT/src/test/java/dev/offline" dist
 cp pom-six-ci-common-quality.xml "$PROJECT/pom.xml"
@@ -39,8 +39,11 @@ for item in \
   org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar; do
     test -s "$REPO/$item"
 done
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+rm -rf "$REPO/dev/offline/cache"
+test ! -e "$REPO/ai/sixme"
 find "$REPO" -type f -name '*.lastUpdated' -delete
-tar -czf "$ROOT/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP" maven-repository
+tar -czf "$ROOT/dist/six-ci-common-quality-offline.tar.gz" -C "$(dirname "$REPO")" maven-repository
 (cd "$ROOT/dist" && sha256sum six-ci-common-quality-offline.tar.gz > six-ci-common-quality-offline.tar.gz.sha256)
 mkdir -p "$TMP/extracted"
 tar -xzf "$ROOT/dist/six-ci-common-quality-offline.tar.gz" -C "$TMP/extracted"

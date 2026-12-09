@@ -14,15 +14,19 @@ on:
       - 'models/common/**'
       - 'scripts/build-six-common-cache.sh'
       - 'scripts/build-maven-bundle.sh'
+      - 'models/ci-common/**'
       - 'scripts/compose_models.py'
+      - 'contracts/**'
+      - 'bases/**'
+      - 'scripts/shared_contracts.py'
+      - 'scripts/source_contract.py'
+      - 'scripts/source_oracle.py'
       - 'scripts/central_cache.py'
       - 'scripts/bundle_inventory.py'
       - 'scripts/verify_cache_reuse.py'
       - 'tests/**'
       - '.github/workflows/publish-public-maven-bundle.yml'
       - 'models/ci-common/pom-six-ci-common.xml.in'
-      - 'bases/ci-common.json'
-      - 'bases/common.json'
 permissions:
   contents: read
 jobs:

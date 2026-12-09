@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
-REPOSITORY="$BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$BASE/maven-repository}"
 SEED="$BASE/seed"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$SEED/src/main/java/dev/offline/cache" \
@@ -72,10 +72,11 @@ mvn_seed -U "$DEPENDENCY:go-offline"
 mvn_seed "$DEPENDENCY:resolve-plugins"
 resolve_public_support mvn_seed
 verify_seed mvn_seed
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
 rm -rf "$REPOSITORY/dev/offline/cache"
 find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
 BUNDLE="$DIST/agent-invoker-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 # Prove the actual outgoing archive is self-contained, not the populated seed cache.
 VERIFY_DIR="$BASE/extracted"

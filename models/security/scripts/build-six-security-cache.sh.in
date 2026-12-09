@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
-REPOSITORY="$BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$BASE/maven-repository}"
 SEED="$BASE/seed"
 COMPAT="$BASE/compat"
 DIST="$ROOT/dist"
@@ -128,6 +128,7 @@ for spec in \
 done
 verify_compat "$REPOSITORY"
 verify_ci_common_test_plugins "$REPOSITORY"
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
 rm -rf "$REPOSITORY/dev/offline/cache"
 test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
 find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
@@ -144,7 +145,7 @@ find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=sp
 CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
 CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
 BUNDLE="$DIST/six-security-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
 mkdir -p "$BASE/fresh"
 (cd "$DIST" && sha256sum -c six-security-maven-repository-offline.tar.gz.sha256)

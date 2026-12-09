@@ -1,0 +1,134 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from bundle_inventory import artifact_inventory
+from shared_contracts import (aliases_from_projection, load_contract, registry,
+                              required_paths, selected_bases, selected_contracts,
+                              verify_inventory, write_reactor)
+from source_contract import export_models, read_source
+from source_oracle import exact_artifacts, original_records
+
+
+class CanonicalContractsTest(unittest.TestCase):
+    def test_released_ci_common_is_authority(self):
+        aliases = aliases_from_projection(ROOT)['ci-common']
+        self.assertEqual(aliases['jacoco'], '0.8.15')
+        self.assertEqual(aliases['checkstyle'], '14.3.0')
+        source = registry(ROOT)['bases']['ci-common']
+        self.assertEqual(source['commit'], '39400f22167001a1bfe475d3457909887d5daf94')
+        self.assertEqual(source['status'], 'released-1.0.6')
+
+    def test_every_consumer_inherits_all_registered_bases(self):
+        doc = registry(ROOT)
+        for project in ('chess', 'aquifer', 'github', 'agent-invoker', 'ci-quality'):
+            self.assertEqual(set(selected_bases(doc, project)), set(doc['bases']))
+        self.assertEqual(selected_bases(doc, 'ci-common'), ['ci-common'])
+        self.assertEqual(selected_bases(doc, 'common'), ['ci-common', 'common'])
+        self.assertEqual(selected_bases(doc, 'security'), ['ci-common', 'security'])
+
+    def test_source_oracle_rejects_mutated_projection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / 'contracts', root / 'contracts')
+            for path in (root / 'contracts/ci-common/models').glob('*.xml'):
+                content = path.read_text()
+                if '0.8.15' in content:
+                    path.write_text(content.replace('0.8.15', '0.8.16'))
+                    break
+            else:
+                self.fail('canonical JaCoCo declaration not found')
+            with self.assertRaisesRegex(ValueError, 'differ from canonical source oracle'):
+                aliases_from_projection(root)
+
+    def test_archive_gate_rejects_original_version_error(self):
+        contracts = selected_contracts(ROOT, 'common')
+        expected = required_paths(contracts)
+        jacoco = 'org/jacoco/jacoco-maven-plugin/0.8.15/jacoco-maven-plugin-0.8.15.jar'
+        self.assertIn(jacoco, expected)
+        # Real tar parser and gate, synthetic byte fixture only. This is a
+        # negative inventory test, not a valid Maven artifact or runtime test.
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'mutation.tar.gz'
+            paths = (expected - {jacoco}) | {jacoco.replace('0.8.15', '0.8.16')}
+            with tarfile.open(archive, 'w:gz') as tar:
+                for path in sorted(paths):
+                    data = b'inventory-fixture'
+                    item = tarfile.TarInfo('maven-repository/' + path)
+                    item.size = len(data)
+                    tar.addfile(item, io.BytesIO(data))
+            inventory = artifact_inventory(archive)
+            with self.assertRaisesRegex(ValueError, 'jacoco-maven-plugin-0.8.15.jar'):
+                verify_inventory(inventory, contracts)
+
+    def test_source_revision_mismatch_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / 'contracts', root / 'contracts')
+            spec = registry(root)['bases']['ci-common']
+            spec['commit'] = '0' * 40
+            with self.assertRaisesRegex(ValueError, 'source revision or registry mismatch'):
+                load_contract(root, 'ci-common', spec)
+
+    def test_registry_cycle_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'contracts').mkdir()
+            doc = registry(ROOT)
+            doc['bases']['ci-common']['requires'] = ['common']
+            (root / 'contracts/registry.json').write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, 'shared base dependency cycle'):
+                registry(root)
+
+    def test_fourth_base_from_real_git_source_without_consumer_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / 'contracts', root / 'contracts')
+            source = root / 'source'
+            source.mkdir()
+            (source / 'pom.xml').write_text('''<project xmlns="http://maven.apache.org/POM/4.0.0">
+              <modelVersion>4.0.0</modelVersion><groupId>dev.fixture</groupId>
+              <artifactId>fourth</artifactId><version>1.0.0</version>
+              <dependencies><dependency><groupId>org.apache.maven</groupId>
+              <artifactId>maven-model</artifactId><version>3.10.2</version>
+              </dependency></dependencies></project>''')
+            subprocess.run(['git', 'init', '-q', str(source)], check=True)
+            subprocess.run(['git', '-C', str(source), 'add', 'pom.xml'], check=True)
+            subprocess.run(['git', '-C', str(source), '-c', 'user.name=Fixture',
+                            '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture'], check=True)
+            sha = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
+            doc = registry(root)
+            spec = {'repository': 'local/fixture', 'commit': sha, 'status': 'test-fixture', 'requires': []}
+            doc['bases']['fourth'] = spec
+            (root / 'contracts/registry.json').write_text(json.dumps(doc))
+            inputs = read_source(source, spec)
+            models = export_models('fourth', inputs)
+            records, count = original_records('fourth', inputs, spec, doc)
+            dest = root / 'contracts/fourth/models'
+            dest.mkdir(parents=True)
+            for ident, model in models.items():
+                ET.ElementTree(model).write(dest / (ident + '.xml'), encoding='utf-8')
+            (dest.parent / 'requirements.json').write_text(json.dumps({
+                'schema': 1, 'source': spec, 'models': records, 'omitted_private_links': count,
+                'exact_artifacts': exact_artifacts(records)}))
+            for project in ('chess', 'aquifer', 'github', 'agent-invoker', 'ci-quality'):
+                contracts = selected_contracts(root, project)
+                self.assertIn('fourth', contracts)
+                self.assertIn('org/apache/maven/maven-model/3.10.2/maven-model-3.10.2.jar',
+                              required_paths(contracts))
+            write_reactor(root / 'reactor', selected_contracts(root, 'chess'))
+            self.assertEqual(len(list((root / 'reactor/fourth').glob('*/pom.xml'))), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

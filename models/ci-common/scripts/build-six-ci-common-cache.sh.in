@@ -6,7 +6,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE="$(mktemp -d)"
 trap 'rm -rf "$BASE"' EXIT
-REPOSITORY="$BASE/maven-repository"
+REPOSITORY="${DEVKIT_BUNDLE_REPOSITORY:-$BASE/maven-repository}"
 WORKSPACE="$BASE/seed"
 DIST="$ROOT/dist"
 mkdir -p "$REPOSITORY" "$WORKSPACE/src/main/java/dev/offline/cache" \
@@ -113,10 +113,11 @@ com.github.spotbugs spotbugs-maven-plugin @{ci-common.spotbugs}
 ARTIFACTS
 # Never ship the private motor or its POM in this public repository.
 test ! -e "$REPOSITORY/ai/sixme"
+if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
 rm -rf "$REPOSITORY/dev/offline/cache"
 find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
 BUNDLE="$DIST/six-ci-common-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$BASE" maven-repository
+tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
 (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
 
 # Verify only the bytes that will be published, in a fresh isolated cache.
@@ -149,7 +150,6 @@ maven_core_version=@{ci-common.maven}
 maven_plugin_api_version=@{ci-common.maven}
 surefire_version=@{ci-common.test-plugin}
 failsafe_version=@{ci-common.test-plugin}
-public_ci_common_dependency_target=1.0.4
 gson_version=@{ci-common.gson}
 junit_platform_launcher_version=@{ci-common.junit}
 junit_jupiter_version=@{ci-common.junit}

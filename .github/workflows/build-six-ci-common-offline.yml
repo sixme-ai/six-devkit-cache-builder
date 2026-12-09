@@ -15,12 +15,16 @@ on:
       - 'scripts/build-six-ci-common-cache.sh'
       - 'scripts/build-maven-bundle.sh'
       - 'scripts/compose_models.py'
+      - 'contracts/**'
+      - 'bases/**'
+      - 'scripts/shared_contracts.py'
+      - 'scripts/source_contract.py'
+      - 'scripts/source_oracle.py'
       - 'scripts/central_cache.py'
       - 'scripts/bundle_inventory.py'
       - 'scripts/verify_cache_reuse.py'
       - 'tests/**'
       - '.github/workflows/publish-public-maven-bundle.yml'
-      - 'bases/ci-common.json'
 permissions:
   contents: read
 jobs:

@@ -1,10 +1,6 @@
 {
-  "build-helper": "3.8.0",
-  "commons-codec": "1.23.0",
   "commons-codec-compat": "1.17.1",
-  "commons-compress": "1.28.0",
   "commons-compress-compat": "1.27.1",
-  "commons-lang3": "3.22.0",
   "commons-lang3-compat": "3.16.0",
   "dependency-commons-codec-commons-codec": "<dependency><groupId>commons-codec</groupId><artifactId>commons-codec</artifactId><version>@{security.commons-codec}</version></dependency>",
   "dependency-commons-codec-commons-codec-compat": "<dependency><groupId>commons-codec</groupId><artifactId>commons-codec</artifactId><version>@{security.commons-codec-compat}</version></dependency>",

@@ -28,7 +28,8 @@ def main():
         raise SystemExit('immutable distribution changed during warm generation')
     if warm.get('artifact_hits', 0) <= 0:
         raise SystemExit('second generation did not reuse cached artifacts')
-    for key in ('artifact_misses', 'upstream_artifact_bytes', 'corrupt_entries'):
+    for key in ('artifact_misses', 'upstream_artifact_bytes', 'corrupt_entries',
+                'repeated_completed_artifact_downloads', 'unique_artifacts_downloaded'):
         if warm.get(key, 0) != 0:
             raise SystemExit(f'unexpected warm generation {key}: {warm[key]}')
     with args.second.open('a', encoding='utf-8') as stream:

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "bases": {
+    "ci-common": {"repository": "sixme-ai/six-ci-common", "commit": "39400f22167001a1bfe475d3457909887d5daf94", "status": "released-1.0.6", "requires": [], "overlays": ["config/maven/ci-lifecycle.xml", "config/maven/ci-profiles.xml"]},
+    "common": {"repository": "sixme-ai/six-common", "commit": "a4ca0f80506b226ebab070a36ab5df07a9533afa", "status": "development-baseline", "requires": ["ci-common"]},
+    "security": {"repository": "sixme-ai/six-security", "commit": "fafcf5559a887e9c1c663c459de32ea984a2b4f2", "status": "development-baseline", "requires": ["ci-common"]}
+  }
+}
