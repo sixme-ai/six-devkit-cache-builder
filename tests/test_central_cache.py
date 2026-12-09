@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler
 import hashlib
 import json
 from pathlib import Path
@@ -13,7 +14,8 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from central_cache import CentralCache, CacheHandler, ThreadingHTTPServer, artifact_path, digest_file
+import central_cache
+from central_cache import CentralCache, CacheHandler, ThreadingHTTPServer, artifact_path, digest_file, retry_delay
 
 
 class TransportTest(unittest.TestCase):
@@ -36,6 +38,60 @@ class TransportTest(unittest.TestCase):
                       '/maven2/org/example/test/1/test-1.jar?url=other'):
             with self.assertRaises(ValueError):
                 artifact_path(value)
+
+    def test_retry_after_bounds(self):
+        self.assertEqual(retry_delay(None, 0), 2)
+        self.assertEqual(retry_delay('5', 0), 5)
+        self.assertEqual(retry_delay('invalid', 1), 4)
+        self.assertGreater(retry_delay('120', 0), central_cache.MAX_RETRY_DELAY)
+
+    def test_real_loopback_rate_limit_recovery_and_permanent_error(self):
+        requests = []
+
+        class Upstream(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                if self.path == '/maven2/missing':
+                    self.send_error(404)
+                elif self.path == '/maven2/long-cooldown':
+                    self.send_response(429)
+                    self.send_header('Retry-After', '120')
+                    self.end_headers()
+                elif requests.count(self.path) == 1:
+                    self.send_response(429)
+                    self.send_header('Retry-After', '1')
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'recovered')
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Upstream)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        original = central_cache.CENTRAL
+        central_cache.CENTRAL = f'http://127.0.0.1:{server.server_port}/maven2/'
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                cache = CentralCache(Path(temp))
+                with cache.upstream('recover') as response:
+                    self.assertEqual(response.read(), b'recovered')
+                self.assertEqual(requests.count('/maven2/recover'), 2)
+                self.assertEqual(cache.snapshot()['upstream_retries'], 1)
+                for path, status in (('missing', 404), ('long-cooldown', 429)):
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        cache.upstream(path)
+                    self.assertEqual(error.exception.code, status)
+                    error.exception.close()
+                    self.assertEqual(requests.count('/maven2/' + path), 1)
+        finally:
+            central_cache.CENTRAL = original
+            server.shutdown()
+            server.server_close()
+            worker.join()
 
     def seed_real_artifact(self, cache):
         # Actual bytes from the verified installed Maven distribution. This exercises

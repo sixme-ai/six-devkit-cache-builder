@@ -339,10 +339,10 @@ def verify_archive(root, project, archive, scratch):
     contracts = selected_contracts(root, project)
     inventory = artifact_inventory(archive)
     count = verify_inventory(inventory, contracts)
-    # Preserve the original project-specific anti-pollution gates on the exact
-    # outgoing bytes, permitting only exact canonical shared requirements.
-    if project in ('aquifer', 'github', 'security'):
-        reject_unrelated_managed_plugins(inventory, contracts, project)
+    # Apply the anti-pollution gate to every exact outgoing distribution,
+    # including plugins added by the consumer seed after shared resolution.
+    # Permit only exact canonical requirements and the explicit Aquifer exception.
+    reject_unrelated_managed_plugins(inventory, contracts, project)
     print(f'Canonical source oracle: {count} required artifact files present', flush=True)
     scratch.mkdir(parents=True, exist_ok=False)
     with tarfile.open(archive, 'r:gz') as tar:

@@ -5,7 +5,7 @@ on:
       verify_reuse:
         description: Generate twice and verify zero repeated artifact downloads
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
       contents: read
     with:
       project: common
-      verify_reuse: ${{ github.ref == 'refs/heads/agente/andreia' || inputs.verify_reuse == true }}
+      verify_reuse: ${{ inputs.verify_reuse }}
   release:
     needs: prepare
     if: github.ref == 'refs/heads/main'

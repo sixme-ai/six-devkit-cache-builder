@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from bundle_inventory import artifact_inventory
 from shared_contracts import (aliases_from_projection, declared_plugin_ids, load_contract,
                               registry, reject_unrelated_managed_plugins, required_paths,
-                              selected_bases, selected_contracts, verify_inventory, write_reactor)
+                              selected_bases, selected_contracts, verify_archive, verify_inventory, write_reactor)
 from source_contract import export_models, read_source
 from source_oracle import exact_artifacts, original_records
 
@@ -87,6 +87,25 @@ class CanonicalContractsTest(unittest.TestCase):
             inventory = artifact_inventory(archive)
             with self.assertRaisesRegex(ValueError, 'jacoco-maven-plugin-0.8.15.jar'):
                 verify_inventory(inventory, contracts)
+
+    def test_common_final_archive_rejects_unrelated_managed_plugin(self):
+        contracts = selected_contracts(ROOT, 'common')
+        expected = required_paths(contracts)
+        kotlin = 'org/jetbrains/kotlin/kotlin-maven-plugin/2.4.21/kotlin-maven-plugin-2.4.21.jar'
+        # Inventory fixture exercises the final archive rejection before extraction.
+        # It is not a successful Maven resolution or a substitute for the online run.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / 'polluted.tar.gz'
+            with tarfile.open(archive, 'w:gz') as tar:
+                for path in sorted(expected | {kotlin}):
+                    data = b'inventory-fixture'
+                    item = tarfile.TarInfo('maven-repository/' + path)
+                    item.size = len(data)
+                    tar.addfile(item, io.BytesIO(data))
+            with self.assertRaisesRegex(ValueError, 'Unexpected unrelated managed plugin'):
+                verify_archive(ROOT, 'common', archive, root / 'extract')
+            self.assertFalse((root / 'extract').exists())
 
     def test_source_revision_mismatch_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

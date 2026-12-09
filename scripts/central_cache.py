@@ -3,6 +3,8 @@
 import argparse
 from collections import Counter
 import hashlib
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import pathlib
@@ -11,6 +13,7 @@ import shutil
 import signal
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,6 +22,9 @@ CENTRAL = 'https://repo.maven.apache.org/maven2/'
 SEGMENT = re.compile(r'[A-Za-z0-9_.+()-]+\Z')
 CHECKSUMS = ('.sha1', '.sha256', '.sha512', '.md5')
 CHUNK = 1024 * 1024
+UPSTREAM_ATTEMPTS = 4
+MAX_RETRY_DELAY = 60
+RETRYABLE_HTTP = frozenset({429, 500, 502, 503, 504})
 
 
 def artifact_path(request):
@@ -68,6 +74,25 @@ def parse_sha1(raw):
     if not re.fullmatch(r'[a-fA-F0-9]{40}(?:\s+[^\r\n]+)?', text):
         raise ValueError('invalid upstream SHA-1 checksum')
     return text[:40].lower()
+
+
+def retry_delay(header, attempt):
+    """Use bounded exponential backoff, respecting a valid Retry-After."""
+    fallback = 2 ** (attempt + 1)
+    if header is None:
+        return fallback
+    if header.isascii() and header.isdecimal():
+        try:
+            return max(fallback, int(header))
+        except ValueError:
+            return MAX_RETRY_DELAY + 1
+    try:
+        retry_at = parsedate_to_datetime(header)
+        if retry_at.tzinfo is None:
+            return fallback
+        return max(fallback, (retry_at - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return fallback
 
 
 class CentralCache:
@@ -135,8 +160,20 @@ class CentralCache:
         url = CENTRAL + urllib.parse.quote(relative, safe='/.-_+()')
         request = urllib.request.Request(url, method=method,
                                          headers={'User-Agent': 'Six-Public-Maven-Cache/1'})
-        self.record(upstream_requests=1)
-        return self.opener.open(request, timeout=90)
+        for attempt in range(UPSTREAM_ATTEMPTS):
+            self.record(upstream_requests=1)
+            try:
+                return self.opener.open(request, timeout=90)
+            except urllib.error.HTTPError as error:
+                if error.code not in RETRYABLE_HTTP or attempt == UPSTREAM_ATTEMPTS - 1:
+                    raise
+                delay = retry_delay(error.headers.get('Retry-After'), attempt)
+                if delay > MAX_RETRY_DELAY:
+                    # Respect the server's cooldown; fail instead of retrying early.
+                    raise
+                self.record(upstream_retries=1)
+                error.close()
+                time.sleep(delay)
 
     def fetch_checksum(self, relative):
         self.record(upstream_checksum_requests=1)
