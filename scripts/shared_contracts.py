@@ -284,14 +284,48 @@ def reject_unrelated_managed_plugins(paths, contracts, project=None):
                 raise ValueError('Unexpected unrelated managed plugin: ' + path)
 
 
-def run_maven(folder, repository, profiles, offline, dependency_version, plugin_ids):
-    # Resolve all dependency scopes and only explicitly declared or lifecycle
-    # plugins. go-offline would resolve unrelated inherited pluginManagement.
-    # Separate profiles retain distinct versions; seeds exercise runtime goals.
-    variants = [[]] + [[p] for p in profiles]
+def plugin_only_profiles(contracts):
+    # A projected model has no executions or extensions. Be conservative about
+    # future models: inheritance or any other profile input keeps the full matrix.
+    for models, _ in contracts.values():
+        for model in models.values():
+            if model.find(N + 'parent') is not None:
+                return False
+            for profile in model.findall(N + 'profiles/' + N + 'profile'):
+                if not is_plugin_only_profile(profile):
+                    return False
+    return True
+
+
+def is_plugin_only_profile(profile):
+    if any(child.tag not in (N + 'id', N + 'build') for child in profile):
+        return False
+    build = profile.find(N + 'build')
+    if build is None:
+        return True
+    if any(child.tag != N + 'plugins' for child in build):
+        return False
+    for plugin in build.findall(N + 'plugins/' + N + 'plugin'):
+        if field(plugin, 'artifactId') == 'maven-dependency-plugin':
+            return False
+        if any(child.tag not in (N + 'groupId', N + 'artifactId', N + 'version',
+                                 N + 'dependencies', N + 'inherited') for child in plugin):
+            return False
+    return True
+
+
+def resolution_variants(project, contracts, profiles):
+    variants = [[]] + [[profile] for profile in profiles]
     if len(profiles) > 1:
         variants.append(profiles)
-    for active in variants:
+    reuse_dependencies = project == 'ci-common' and plugin_only_profiles(contracts)
+    return [(active, not active or not reuse_dependencies) for active in variants]
+
+
+def run_maven(folder, repository, variants, offline, dependency_version, plugin_ids):
+    # Preserve the plugin matrix: profile activation may select different plugins.
+    # The plugin allowlist must not filter the independent dependency resolution.
+    for active, resolve_dependencies in variants:
         command = ['mvn', '-B', '-ntp', '-f', str(folder / 'pom.xml'),
                    f'-Dmaven.repo.local={repository}']
         if offline:
@@ -299,8 +333,9 @@ def run_maven(folder, repository, profiles, offline, dependency_version, plugin_
         if active:
             command.append('-P' + ','.join(active))
         dependency = f'org.apache.maven.plugins:maven-dependency-plugin:{dependency_version}'
-        subprocess.run([*command, dependency + ':resolve', '-DincludeScope=test'],
-                       cwd=folder, check=True)
+        if resolve_dependencies:
+            subprocess.run([*command, dependency + ':resolve', '-DincludeScope=test'],
+                           cwd=folder, check=True)
         subprocess.run([*command, dependency + ':resolve-plugins',
                         '-DincludeArtifactIds=' + ','.join(plugin_ids)], cwd=folder, check=True)
 
@@ -326,7 +361,8 @@ def resolve_shared(root, project, repository, folder, offline=False):
     contracts = selected_contracts(root, project)
     profiles = write_reactor(folder, contracts)
     dependency = load_catalog(root / 'bases')['ci-common']['dependency']
-    run_maven(folder, repository, profiles, offline, dependency, declared_plugin_ids(contracts))
+    variants = resolution_variants(project, contracts, profiles)
+    run_maven(folder, repository, variants, offline, dependency, declared_plugin_ids(contracts))
     run_inherited_seeds(root, project, contracts, repository, folder, offline)
     if not offline:
         # Before the consumer adds its own artifacts, enforce the shared boundary.

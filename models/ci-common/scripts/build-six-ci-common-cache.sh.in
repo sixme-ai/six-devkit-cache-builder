@@ -59,29 +59,24 @@ JAVA
 
 cd "$WORKSPACE"
 mvn_seed() { mvn -B -ntp "-Dmaven.repo.local=$REPOSITORY" "$@"; }
-echo 'Resolve the complete public Maven @{ci-common.maven}/plugin graph'
-mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:go-offline
-mvn_seed org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:resolve-plugins
-mvn_seed clean install
-mvn_seed org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:effective-pom -Doutput="$BASE/effective-pom.xml"
-mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
-
-for artifact in maven-plugin-api maven-core; do
-  test -s "$REPOSITORY/org/apache/maven/$artifact/@{ci-common.maven}/$artifact-@{ci-common.maven}.jar" || {
-    echo "Missing org.apache.maven:$artifact:@{ci-common.maven}" >&2
+verify_seed_coordinates() {
+  local path_repository="$1" artifact version group path
+  for artifact in maven-plugin-api maven-core; do
+    test -s "$path_repository/org/apache/maven/$artifact/@{ci-common.maven}/$artifact-@{ci-common.maven}.jar" || {
+      echo "Missing org.apache.maven:$artifact:@{ci-common.maven}" >&2
+      exit 3
+    }
+  done
+  test -s "$path_repository/org/apache/maven/maven/@{ci-common.maven}/maven-@{ci-common.maven}.pom" || {
+    echo 'Missing org.apache.maven:maven:@{ci-common.maven} parent POM' >&2
     exit 3
   }
-done
-test -s "$REPOSITORY/org/apache/maven/maven/@{ci-common.maven}/maven-@{ci-common.maven}.pom" || {
-  echo 'Missing org.apache.maven:maven:@{ci-common.maven} parent POM' >&2
-  exit 3
-}
-while read -r artifact version; do
-  test -s "$REPOSITORY/org/apache/maven/plugins/$artifact/$version/$artifact-$version.jar" || {
-    echo "Missing Maven plugin $artifact:$version" >&2
-    exit 3
-  }
-done <<'PLUGINS'
+  while read -r artifact version; do
+    test -s "$path_repository/org/apache/maven/plugins/$artifact/$version/$artifact-$version.jar" || {
+      echo "Missing Maven plugin $artifact:$version" >&2
+      exit 3
+    }
+  done <<'PLUGINS'
 maven-compiler-plugin @{ci-common.compiler}
 maven-resources-plugin @{ci-common.resources}
 maven-jar-plugin @{ci-common.jar}
@@ -91,13 +86,13 @@ maven-clean-plugin @{ci-common.clean}
 maven-dependency-plugin @{ci-common.dependency}
 PLUGINS
 
-while read -r group artifact version; do
-  path="$REPOSITORY/${group//./\/}/$artifact/$version/$artifact-$version"
-  test -s "$path.jar" && test -s "$path.pom" || {
-    echo "Missing required public artifact $group:$artifact:$version" >&2
-    exit 3
-  }
-done <<'ARTIFACTS'
+  while read -r group artifact version; do
+    path="$path_repository/${group//./\/}/$artifact/$version/$artifact-$version"
+    test -s "$path.jar" && test -s "$path.pom" || {
+      echo "Missing required public artifact $group:$artifact:$version" >&2
+      exit 3
+    }
+  done <<'ARTIFACTS'
 org.junit.platform junit-platform-launcher @{ci-common.junit}
 org.codehaus.plexus plexus-utils @{ci-common.plexus-utils}
 com.google.code.gson gson @{ci-common.gson}
@@ -109,14 +104,33 @@ org.jacoco jacoco-maven-plugin @{ci-common.jacoco}
 com.puppycrawl.tools checkstyle @{ci-common.checkstyle}
 com.github.spotbugs spotbugs-maven-plugin @{ci-common.spotbugs}
 ARTIFACTS
-# Never ship the private motor or its POM in this public repository.
-test ! -e "$REPOSITORY/ai/sixme"
-if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
-rm -rf "$REPOSITORY/dev/offline/cache"
-find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
+  # Never ship the private motor or its POM in this public repository.
+  test ! -e "$path_repository/ai/sixme"
+}
+
 BUNDLE="$DIST/six-ci-common-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
-(cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+if [[ "${DEVKIT_VERIFY_EXISTING_ARCHIVE:-0}" != 1 ]]; then
+  echo 'Resolve the complete public Maven @{ci-common.maven}/plugin graph'
+  mvn_seed -U org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:go-offline
+  mvn_seed org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:resolve-plugins
+  mvn_seed clean install
+  mvn_seed org.apache.maven.plugins:maven-help-plugin:@{ci-common.help}:effective-pom -Doutput="$BASE/effective-pom.xml"
+  # The standalone deferred build proves this exact tree after archive extraction.
+  # Inherited seeds and direct non-deferred builds retain their original proof.
+  if [[ "${DEVKIT_DEFER_OFFLINE_VERIFY:-0}" != 1 || "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then
+    mvn_seed -o org.apache.maven.plugins:maven-dependency-plugin:@{ci-common.dependency}:tree
+  fi
+
+  verify_seed_coordinates "$REPOSITORY"
+  if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+  rm -rf "$REPOSITORY/dev/offline/cache"
+  find "$REPOSITORY" -type f -name '*.lastUpdated' -delete
+  tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
+  (cd "$DIST" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$BUNDLE").sha256")
+  if [[ "${DEVKIT_DEFER_OFFLINE_VERIFY:-0}" == 1 ]]; then exit 0; fi
+else
+  [[ "${DEVKIT_SEED_ONLY:-0}" != 1 ]]
+fi
 
 # Verify only the bytes that will be published, in a fresh isolated cache.
 VERIFY_DIR="$BASE/verify-extracted"
@@ -124,6 +138,7 @@ mkdir -p "$VERIFY_DIR"
 (cd "$DIST" && sha256sum -c "$(basename "$BUNDLE").sha256")
 tar -xzf "$BUNDLE" -C "$VERIFY_DIR"
 test -d "$VERIFY_DIR/maven-repository"
+verify_seed_coordinates "$VERIFY_DIR/maven-repository"
 mvn -B -ntp -o "-Dmaven.repo.local=$VERIFY_DIR/maven-repository" clean install
 for report in \
   target/surefire-reports/TEST-dev.offline.cache.PublicApiProbeTest.xml \

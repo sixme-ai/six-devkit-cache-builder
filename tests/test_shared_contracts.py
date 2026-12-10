@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from bundle_inventory import artifact_inventory
 from shared_contracts import (aliases_from_projection, declared_plugin_ids, load_contract,
                               registry, reject_unrelated_managed_plugins, required_paths,
+                              resolution_variants,
                               selected_bases, selected_contracts, verify_archive, verify_inventory, write_reactor)
 from source_contract import export_models, read_source
 from source_oracle import exact_artifacts, original_records
@@ -53,6 +54,39 @@ class CanonicalContractsTest(unittest.TestCase):
         reject_unrelated_managed_plugins([flyway], contracts, 'aquifer')
         with self.assertRaisesRegex(ValueError, 'Unexpected unrelated managed plugin'):
             reject_unrelated_managed_plugins([flyway], contracts, 'github')
+
+    def test_ci_common_resolves_project_dependencies_only_once(self):
+        contracts = selected_contracts(ROOT, 'ci-common')
+        profiles = ['ci-coverage', 'ci-static']
+        variants = resolution_variants('ci-common', contracts, profiles)
+        self.assertEqual(variants, [([], True), (['ci-coverage'], False),
+                                    (['ci-static'], False), (profiles, False)])
+        self.assertTrue(all(resolve for _, resolve in
+                            resolution_variants('common', contracts, profiles)))
+
+    def test_profile_dependency_changes_keep_full_matrix(self):
+        namespace = '{http://maven.apache.org/POM/4.0.0}'
+        profiles = ['ci-coverage', 'ci-static']
+        for field in ('dependencies', 'dependencyManagement', 'properties',
+                      'activation', 'parent', 'resolver', 'extension'):
+            with self.subTest(field=field):
+                contracts = selected_contracts(ROOT, 'ci-common')
+                models, _ = contracts['ci-common']
+                model = next(m for m in models.values() if m.find(namespace + 'profiles') is not None)
+                profile = model.find(namespace + 'profiles/' + namespace + 'profile')
+                if field == 'parent':
+                    ET.SubElement(model, namespace + 'parent')
+                elif field in ('resolver', 'extension'):
+                    plugin = profile.find(namespace + 'build/' + namespace + 'plugins/' + namespace + 'plugin')
+                    if field == 'resolver':
+                        plugin.find(namespace + 'artifactId').text = 'maven-dependency-plugin'
+                    else:
+                        ET.SubElement(plugin, namespace + 'extensions').text = 'true'
+                else:
+                    ET.SubElement(profile, namespace + field)
+                variants = resolution_variants('ci-common', contracts, profiles)
+                self.assertEqual(len(variants), 4)
+                self.assertTrue(all(resolve for _, resolve in variants))
 
     def test_source_oracle_rejects_mutated_projection(self):
         with tempfile.TemporaryDirectory() as tmp:

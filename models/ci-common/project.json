@@ -5,6 +5,7 @@
     "pom-six-ci-common.xml",
     "scripts/build-six-ci-common-cache.sh"
   ],
+  "resolution_recipe": true,
   "release_tag": "offline-ci-common",
   "release_title": "CI Common Maven offline",
   "script": "scripts/build-six-ci-common-cache.sh"

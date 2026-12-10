@@ -150,5 +150,9 @@ class SecurityResolutionPlanTest(ResolutionPlanTest):
     project = 'security'
 
 
+class CICommonResolutionPlanTest(ResolutionPlanTest):
+    project = 'ci-common'
+
+
 if __name__ == '__main__':
     unittest.main()

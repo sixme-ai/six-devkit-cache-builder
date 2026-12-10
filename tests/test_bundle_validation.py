@@ -302,5 +302,9 @@ class SecurityManifestValidationTest(ManifestValidationTest):
     project = 'security'
 
 
+class CICommonManifestValidationTest(ManifestValidationTest):
+    project = 'ci-common'
+
+
 if __name__ == '__main__':
     unittest.main()
