@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source-bound Common resolution plan: no cached archive or synthetic artifact."""
+"""Source-bound public resolution plan: no cached archive or synthetic artifact."""
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +18,7 @@ import urllib.request
 from bundle_inventory import (artifact_inventory, checksum_suffix, file_kind,
                               inventory_digest, member_path, verify_transfers)
 from central_cache import CHUNK, NoRedirect
-from compose_models import unique_keys
+from compose_models import project_sources, unique_keys
 from shared_contracts import (reject_unrelated_managed_plugins, selected_contracts,
                               verify_inventory)
 from validate_bundle import json_field, read_manifest
@@ -35,7 +35,7 @@ def sha256(data):
 
 
 def validate_identity(project, commit):
-    if project != 'common' or not COMMIT.fullmatch(commit):
+    if project_sources(ROOT, project).get('resolution_recipe') is not True or not COMMIT.fullmatch(commit):
         raise ValueError('unsupported resolution plan identity')
 
 

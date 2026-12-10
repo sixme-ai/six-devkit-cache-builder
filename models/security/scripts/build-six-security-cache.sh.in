@@ -100,50 +100,55 @@ verify_ci_common_test_plugins() {
     }
   done
 }
-mvn_seed -U "$DEPENDENCY:resolve" -DincludeScope=test
-mvn_seed "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
-mvn_seed clean verify
-mvn_seed checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
-mvn_seed install -DskipTests
-test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
-test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
-test -s "$SEED/target/site/jacoco/jacoco.xml"
-for spec in \
-  org/springframework/boot/spring-boot-starter-oauth2-client/@{spring-stack.boot}/spring-boot-starter-oauth2-client-@{spring-stack.boot}.jar \
-  org/springframework/ai/spring-ai-mcp/@{spring-stack.spring-ai}/spring-ai-mcp-@{spring-stack.spring-ai}.jar \
-  io/modelcontextprotocol/sdk/mcp/@{spring-stack.mcp-sdk}/mcp-@{spring-stack.mcp-sdk}.jar \
-  org/apache/commons/commons-compress/@{security.commons-compress}/commons-compress-@{security.commons-compress}.jar \
-  commons-codec/commons-codec/@{security.commons-codec}/commons-codec-@{security.commons-codec}.jar \
-  org/apache/commons/commons-lang3/@{security.commons-lang3}/commons-lang3-@{security.commons-lang3}.jar \
-  org/codehaus/mojo/build-helper-maven-plugin/@{security.build-helper}/build-helper-maven-plugin-@{security.build-helper}.jar \
-  org/apache/maven/plugins/maven-compiler-plugin/@{ci-common.compiler}/maven-compiler-plugin-@{ci-common.compiler}.jar \
-  org/apache/maven/plugins/maven-dependency-plugin/@{ci-common.dependency}/maven-dependency-plugin-@{ci-common.dependency}.jar \
-  org/apache/maven/plugins/maven-resources-plugin/@{ci-common.resources}/maven-resources-plugin-@{ci-common.resources}.jar \
-  org/apache/maven/plugins/maven-jar-plugin/@{ci-common.jar}/maven-jar-plugin-@{ci-common.jar}.jar \
-  org/apache/maven/plugins/maven-surefire-plugin/@{ci-common.test-plugin}/maven-surefire-plugin-@{ci-common.test-plugin}.jar \
-  org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar \
-  org/apache/maven/plugins/maven-install-plugin/@{ci-common.install}/maven-install-plugin-@{ci-common.install}.jar \
-  org/apache/maven/plugins/maven-deploy-plugin/@{ci-common.deploy}/maven-deploy-plugin-@{ci-common.deploy}.jar; do
-  test -s "$REPOSITORY/$spec" || { echo "Missing public coordinate: $spec" >&2; exit 3; }
-done
-verify_compat "$REPOSITORY"
-verify_ci_common_test_plugins "$REPOSITORY"
-if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
-rm -rf "$REPOSITORY/dev/offline/cache"
-test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
-find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
-# The shared wrapper checks unrelated managed plugins on the exact outgoing
-# archive, including exact shared-base requirements that this seed may inherit.
-printf '\nLargest JAR groups (bytes):\n'
-find "$REPOSITORY" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=split($1,p,"/"); g=p[1]; for(j=2;j<=n-3;j++) g=g"/"p[j]; bytes[g]+=$2} END {for(g in bytes) print bytes[g],g}' | sort -nr | sed -n '1,20p'
-CACHE_JAR_COUNT="$(find "$REPOSITORY" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
-CACHE_FILE_BYTES="$(find "$REPOSITORY" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
 BUNDLE="$DIST/six-security-maven-repository-offline.tar.gz"
-tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
-(cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
+if [[ "${DEVKIT_VERIFY_EXISTING_ARCHIVE:-0}" != 1 ]]; then
+  mvn_seed -U "$DEPENDENCY:resolve" -DincludeScope=test
+  mvn_seed "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
+  mvn_seed clean verify
+  mvn_seed checkstyle:checkstyle pmd:pmd pmd:cpd spotbugs:spotbugs
+  mvn_seed install -DskipTests
+  test -s "$SEED/target/surefire-reports/TEST-dev.offline.cache.SecurityApiProbeTest.xml"
+  test -s "$SEED/target/failsafe-reports/TEST-dev.offline.cache.SecurityApiProbeIT.xml"
+  test -s "$SEED/target/site/jacoco/jacoco.xml"
+  for spec in \
+    org/springframework/boot/spring-boot-starter-oauth2-client/@{spring-stack.boot}/spring-boot-starter-oauth2-client-@{spring-stack.boot}.jar \
+    org/springframework/ai/spring-ai-mcp/@{spring-stack.spring-ai}/spring-ai-mcp-@{spring-stack.spring-ai}.jar \
+    io/modelcontextprotocol/sdk/mcp/@{spring-stack.mcp-sdk}/mcp-@{spring-stack.mcp-sdk}.jar \
+    org/apache/commons/commons-compress/@{security.commons-compress}/commons-compress-@{security.commons-compress}.jar \
+    commons-codec/commons-codec/@{security.commons-codec}/commons-codec-@{security.commons-codec}.jar \
+    org/apache/commons/commons-lang3/@{security.commons-lang3}/commons-lang3-@{security.commons-lang3}.jar \
+    org/codehaus/mojo/build-helper-maven-plugin/@{security.build-helper}/build-helper-maven-plugin-@{security.build-helper}.jar \
+    org/apache/maven/plugins/maven-compiler-plugin/@{ci-common.compiler}/maven-compiler-plugin-@{ci-common.compiler}.jar \
+    org/apache/maven/plugins/maven-dependency-plugin/@{ci-common.dependency}/maven-dependency-plugin-@{ci-common.dependency}.jar \
+    org/apache/maven/plugins/maven-resources-plugin/@{ci-common.resources}/maven-resources-plugin-@{ci-common.resources}.jar \
+    org/apache/maven/plugins/maven-jar-plugin/@{ci-common.jar}/maven-jar-plugin-@{ci-common.jar}.jar \
+    org/apache/maven/plugins/maven-surefire-plugin/@{ci-common.test-plugin}/maven-surefire-plugin-@{ci-common.test-plugin}.jar \
+    org/apache/maven/plugins/maven-failsafe-plugin/@{ci-common.test-plugin}/maven-failsafe-plugin-@{ci-common.test-plugin}.jar \
+    org/apache/maven/plugins/maven-install-plugin/@{ci-common.install}/maven-install-plugin-@{ci-common.install}.jar \
+    org/apache/maven/plugins/maven-deploy-plugin/@{ci-common.deploy}/maven-deploy-plugin-@{ci-common.deploy}.jar; do
+    test -s "$REPOSITORY/$spec" || { echo "Missing public coordinate: $spec" >&2; exit 3; }
+  done
+  verify_compat "$REPOSITORY"
+  verify_ci_common_test_plugins "$REPOSITORY"
+  if [[ "${DEVKIT_SEED_ONLY:-0}" == 1 ]]; then exit 0; fi
+  rm -rf "$REPOSITORY/dev/offline/cache"
+  test ! -e "$REPOSITORY/ai/sixme" || { echo "Unexpected private artifacts" >&2; exit 3; }
+  find "$REPOSITORY" -name '*.lastUpdated' -type f -delete
+  # The shared wrapper checks unrelated managed plugins on the exact outgoing
+  # archive, including exact shared-base requirements that this seed may inherit.
+  tar -czf "$BUNDLE" -C "$(dirname "$REPOSITORY")" maven-repository
+  (cd "$DIST" && sha256sum six-security-maven-repository-offline.tar.gz > six-security-maven-repository-offline.tar.gz.sha256)
+  if [[ "${DEVKIT_DEFER_OFFLINE_VERIFY:-0}" == 1 ]]; then exit 0; fi
+else
+  [[ "${DEVKIT_SEED_ONLY:-0}" != 1 ]]
+fi
 mkdir -p "$BASE/fresh"
 (cd "$DIST" && sha256sum -c six-security-maven-repository-offline.tar.gz.sha256)
 tar -xzf "$DIST/six-security-maven-repository-offline.tar.gz" -C "$BASE/fresh"
+printf '\nLargest JAR groups (bytes):\n'
+find "$BASE/fresh/maven-repository" -type f -name '*.jar' -printf '%P\t%s\n' | awk -F '\t' '{n=split($1,p,"/"); g=p[1]; for(j=2;j<=n-3;j++) g=g"/"p[j]; bytes[g]+=$2} END {for(g in bytes) print bytes[g],g}' | sort -nr | sed -n '1,20p'
+CACHE_JAR_COUNT="$(find "$BASE/fresh/maven-repository" -type f -name '*.jar' -printf '.' | wc -c | tr -d ' ')"
+CACHE_FILE_BYTES="$(find "$BASE/fresh/maven-repository" -type f -printf '%s\n' | awk '{n+=$1} END {printf "%.0f\n",n}')"
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve" -DincludeScope=test
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" "$DEPENDENCY:resolve-plugins" "-DincludeArtifactIds=$PLUGINS"
 mvn -B -ntp -o "-Dmaven.repo.local=$BASE/fresh/maven-repository" clean verify

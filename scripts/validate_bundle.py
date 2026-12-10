@@ -146,9 +146,10 @@ def verify_manifest(root, project, archive, commit, require_reuse=False):
     if fields.get('bundle_archive_sha256') != digest or fields.get('bundle_project') != project:
         raise ValueError('manifest archive digest or project mismatch')
     mode = fields.get('resolution_generation_mode', 'full-resolution')
-    if mode not in ('full-resolution', 'restored-closure') or (mode == 'restored-closure' and project != 'common'):
+    recipe_enabled = spec.get('resolution_recipe') is True
+    if mode not in ('full-resolution', 'restored-closure') or (mode == 'restored-closure' and not recipe_enabled):
         raise ValueError('invalid resolution generation mode')
-    if 'resolution_recipe_written' in fields and (project != 'common' or mode != 'full-resolution' or fields['resolution_recipe_written'] != 'true'):
+    if 'resolution_recipe_written' in fields and (not recipe_enabled or mode != 'full-resolution' or fields['resolution_recipe_written'] != 'true'):
         raise ValueError('invalid resolution plan creation receipt')
     artifacts = artifact_inventory(archive)
     if (declared != artifacts or fields.get('resolution_inventory_sha256') != inventory_digest(artifacts)

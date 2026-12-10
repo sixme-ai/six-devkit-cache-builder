@@ -6,6 +6,7 @@
     "scripts/build-six-security-cache.sh",
     "pom-security-historical.xml"
   ],
+  "resolution_recipe": true,
   "release_tag": "offline-security",
   "release_title": "Security Maven offline",
   "script": "scripts/build-six-security-cache.sh"

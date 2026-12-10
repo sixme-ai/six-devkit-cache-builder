@@ -131,11 +131,12 @@ class ArchiveValidationTest(unittest.TestCase):
 
 
 class ManifestValidationTest(unittest.TestCase):
+    project = 'common'
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        self.project = 'common'
         contracts = selected_contracts(ROOT, self.project)
         artifacts = {path: DIGEST for path in required_paths(contracts)}
         self.archive = self.folder / project_sources(ROOT, self.project)['archive']
@@ -171,7 +172,7 @@ class ManifestValidationTest(unittest.TestCase):
     def test_valid_and_invalid_manifest_bindings(self):
         self.write_manifest(self.fields)
         self.verify()
-        for key, value in [('source_commit', '0' * 40), ('bundle_project', 'security'),
+        for key, value in [('source_commit', '0' * 40), ('bundle_project', 'security' if self.project == 'common' else 'common'),
                            ('bundle_archive_sha256', '0' * 64), ('resolution_artifact_files', '0'),
                            ('resolution_inventory_sha256', '0' * 64), ('generation_elapsed_seconds', '-1'),
                            ('model_provenance', '{}'), ('canonical_contract', '{}'),
@@ -193,6 +194,19 @@ class ManifestValidationTest(unittest.TestCase):
         with self.manifest.open('a') as stream:
             stream.write(f'artifact_sha256={digest} {name}\n')
         with self.assertRaisesRegex(ValueError, 'duplicate'):
+            self.verify()
+
+    def test_resolution_recipe_modes(self):
+        full = {**self.fields, 'resolution_generation_mode': 'full-resolution'}
+        restored = {**self.fields, 'resolution_generation_mode': 'restored-closure'}
+        self.write_manifest(full)
+        self.verify()
+        self.write_manifest({**full, 'resolution_recipe_written': 'true'})
+        self.verify()
+        self.write_manifest(restored)
+        self.verify()
+        self.write_manifest({**restored, 'resolution_recipe_written': 'true'})
+        with self.assertRaisesRegex(ValueError, 'invalid resolution plan creation receipt'):
             self.verify()
 
     def test_consumer_offline_receipt_is_mandatory(self):
@@ -282,6 +296,10 @@ class ManifestValidationTest(unittest.TestCase):
         record_two_generations(first, self.manifest)
         result = self.verify(reuse=True)
         self.assertEqual(result['cache_reuse_mode'], 'two-generations')
+
+
+class SecurityManifestValidationTest(ManifestValidationTest):
+    project = 'security'
 
 
 if __name__ == '__main__':

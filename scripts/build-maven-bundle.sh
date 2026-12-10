@@ -19,10 +19,11 @@ cleanup() {
 trap cleanup EXIT
 python3 "$ROOT/scripts/compose_models.py" "$PROJECT" "$STAGE"
 metadata="$(python3 "$ROOT/scripts/compose_models.py" "$PROJECT" --describe)"
-readarray -t fields < <(python3 -c 'import json,sys;s=json.loads(sys.argv[1]);print(s["script"]);print(s["archive"])' "$metadata")
-[[ ${#fields[@]} -eq 2 ]]
+readarray -t fields < <(python3 -c 'import json,sys;s=json.loads(sys.argv[1]);print(s["script"]);print(s["archive"]);print("true" if s.get("resolution_recipe") is True else "false")' "$metadata")
+[[ ${#fields[@]} -eq 3 ]]
 BUILD_SCRIPT="${fields[0]}"
 ARCHIVE="${fields[1]}"
+RECIPE_ENABLED="${fields[2]}"
 PATH_CACHE="${MAVEN_RESOLUTION_CACHE:-$ROOT/.build/central-cache}"
 mkdir -p "$PATH_CACHE"
 # Lock the dedicated shared cache across local invocations. Hosted runners also serialize restore/save.
@@ -56,7 +57,7 @@ mkdir -p "$DEVKIT_BUNDLE_REPOSITORY"
 source_commit="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 recipe="$PATH_CACHE/entries/.recipes/$PROJECT-$source_commit.json"
 generation_mode=full-resolution
-if [[ "$PROJECT" == common && -f "$recipe" ]]; then
+if [[ "$RECIPE_ENABLED" == true && -f "$recipe" ]]; then
   if python3 "$ROOT/scripts/cache_recipe.py" restore "$recipe" "$PROJECT" "$source_commit" \
     "$DEVKIT_BUNDLE_REPOSITORY" --base-url "$MAVEN_REPO_CENTRAL"; then
     generation_mode=restored-closure
@@ -72,7 +73,7 @@ if [[ "$generation_mode" == full-resolution ]]; then
   # Resolve selected source models and inherited probes in a new repository.
   python3 "$ROOT/scripts/shared_contracts.py" resolve "$PROJECT" \
     "$DEVKIT_BUNDLE_REPOSITORY" "$STAGE/shared-online"
-  if [[ "$PROJECT" == common ]]; then
+  if [[ "$RECIPE_ENABLED" == true ]]; then
     DEVKIT_DEFER_OFFLINE_VERIFY=1 bash "$STAGE/$BUILD_SCRIPT"
   else
     bash "$STAGE/$BUILD_SCRIPT"
@@ -90,7 +91,7 @@ if metrics['repeated_completed_artifact_downloads'] or metrics['max_completed_do
 print('Unique completed artifact downloads:', metrics['unique_artifacts_downloaded'])
 PYTRANSPORT
 (cd "$STAGE/dist" && sha256sum -c "$ARCHIVE.sha256")
-if [[ "$PROJECT" == common ]]; then
+if [[ "$RECIPE_ENABLED" == true ]]; then
   # The two proofs independently extract the exact outgoing archive; neither
   # process writes to the other repository or uses the stopped transport.
   proof_started="$(date +%s)"
@@ -129,7 +130,7 @@ PY
 python3 "$ROOT/scripts/bundle_inventory.py" "$STAGE/dist/$ARCHIVE" --transport "$STAGE/transport.json" >> "$STAGE/dist/manifest.txt"
 printf 'resolution_generation_mode=%s\n' "$generation_mode" >> "$STAGE/dist/manifest.txt"
 python3 "$ROOT/scripts/validate_bundle.py" "$PROJECT" "$STAGE/dist/$ARCHIVE" "$source_commit"
-if [[ "$PROJECT" == common && "$generation_mode" == full-resolution ]]; then
+if [[ "$RECIPE_ENABLED" == true && "$generation_mode" == full-resolution ]]; then
   if python3 "$ROOT/scripts/cache_recipe.py" capture "$recipe" "$PROJECT" "$source_commit" "$STAGE/dist/$ARCHIVE"; then
     printf 'resolution_recipe_written=true\n' >> "$STAGE/dist/manifest.txt"
   else
